@@ -1,0 +1,261 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Relics;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.ValueProps;
+using TheEngineer.Cards.BasicAndAncient;
+using TheEngineer.Core;
+using TheEngineer.Powers;
+
+namespace TheEngineer.Relics;
+
+// 1. Starter Relic: At the start of each combat, Upgrade a random card in your Hand and gain 3 Torque.
+public sealed class PocketWrench : EngineerRelicModel
+{
+    public override RelicRarity Rarity => RelicRarity.Starter;
+
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new PowerVar<TorquePower>(3m)
+    };
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromPower<TorquePower>()
+    };
+
+    public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
+    {
+        if (player != Owner || Owner.Creature.CombatState?.RoundNumber != 1) return;
+        Flash();
+        EngineerHooks.UpgradeRandomCardsInHand(Owner, 1);
+        await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, null);
+    }
+}
+
+// 2. Ancient Upgraded Starter Relic (Touch of Orobas):
+// At the start of each combat, Upgrade ALL cards in your Hand and gain 5 Torque. At the start of your turn, gain 2 Torque.
+public sealed class MasterworkWrench : EngineerRelicModel
+{
+    public override RelicRarity Rarity => RelicRarity.Ancient;
+
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new PowerVar<TorquePower>(5m),
+        new DynamicVar("TurnTorque", 2m)
+    };
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromPower<TorquePower>()
+    };
+
+    public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
+    {
+        if (player != Owner || Owner.Creature.CombatState == null) return;
+        Flash();
+        if (Owner.Creature.CombatState.RoundNumber == 1)
+        {
+            EngineerHooks.UpgradeAllCardsInHand(Owner);
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, null);
+        }
+        else
+        {
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TurnTorque"].BaseValue, Owner.Creature, null);
+        }
+    }
+}
+
+// 3. Common Relic: Whenever you play a Cog, gain 2 Block.
+public sealed class GreaseCan : EngineerRelicModel
+{
+    public override RelicRarity Rarity => RelicRarity.Common;
+
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new BlockVar(2m, ValueProp.Unpowered)
+    };
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
+        HoverTipFactory.FromCardWithCardHoverTips<Cog>().Concat(new[] { HoverTipFactory.Static(StaticHoverTip.Block) });
+
+    public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner != Owner || cardPlay.Card is not Cog) return;
+        Flash();
+        await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block.BaseValue, ValueProp.Unpowered, null);
+    }
+}
+
+// 4. Uncommon Relic #1: At the start of your turn, if you have no Torque, gain 3 Torque.
+public sealed class TensionSpring : EngineerRelicModel
+{
+    public override RelicRarity Rarity => RelicRarity.Uncommon;
+
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new PowerVar<TorquePower>(3m)
+    };
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromPower<TorquePower>()
+    };
+
+    public override async Task AfterPlayerTurnStart(PlayerChoiceContext choiceContext, Player player)
+    {
+        if (player != Owner) return;
+        if (EngineerHooks.GetTorqueAmount(Owner.Creature) == 0)
+        {
+            Flash();
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, null);
+        }
+    }
+}
+
+// 5. Uncommon Relic #2: At the start of each combat, add 2 Cogs into your Hand.
+public sealed class BlueprintTube : EngineerRelicModel
+{
+    public override RelicRarity Rarity => RelicRarity.Uncommon;
+
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new CardsVar(2)
+    };
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>();
+
+    public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
+    {
+        if (player != Owner || Owner.Creature.CombatState?.RoundNumber != 1) return;
+        Flash();
+        await EngineerHooks.CreateCogs(Owner, Owner.Creature.CombatState, PileType.Hand, DynamicVars.Cards.IntValue);
+    }
+}
+
+// 6. Rare Relic #1: The first time you spend Torque each turn, gain [E].
+public sealed class PressureValve : EngineerRelicModel, IEngineerTorqueSpentListener
+{
+    private int _lastTurnTriggered = -1;
+
+    public override RelicRarity Rarity => RelicRarity.Rare;
+
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new EnergyVar(1)
+    };
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromPower<TorquePower>(),
+        HoverTipFactory.ForEnergy(this)
+    };
+
+    public override Task BeforeCombatStart()
+    {
+        _lastTurnTriggered = -1;
+        return Task.CompletedTask;
+    }
+
+    public async Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent)
+    {
+        if (owner != Owner || Owner.Creature.CombatState == null) return;
+        int round = Owner.Creature.CombatState.RoundNumber;
+        if (_lastTurnTriggered == round) return;
+        _lastTurnTriggered = round;
+        Flash();
+        await PlayerCmd.GainEnergy(DynamicVars.Energy.IntValue, Owner);
+    }
+}
+
+// 7. Rare Relic #2: Whenever you Upgrade a card during combat, deal 5 damage to ALL enemies.
+public sealed class AnvilStamp : EngineerRelicModel, IEngineerUpgradeListener
+{
+    public override RelicRarity Rarity => RelicRarity.Rare;
+
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new DamageVar(5m, ValueProp.Unpowered)
+    };
+
+    public async Task OnEngineerCardUpgradedInCombat(Player owner, CardModel upgradedCard)
+    {
+        if (owner != Owner || Owner.Creature.CombatState == null) return;
+        if (!Owner.Creature.CombatState.HittableEnemies.Any()) return;
+        Flash();
+        await CreatureCmd.Damage(new ThrowingPlayerChoiceContext(), Owner.Creature.CombatState.HittableEnemies, DynamicVars.Damage.BaseValue, ValueProp.Unpowered, Owner.Creature);
+    }
+}
+
+// 8. Rare Relic #3: Every 4 cards you play, gain 3 Torque and draw 1 card.
+public sealed class ClockworkEscapement : EngineerRelicModel
+{
+    private const int Threshold = 4;
+    private int _counter;
+
+    public override RelicRarity Rarity => RelicRarity.Rare;
+
+    public override bool ShowCounter => true;
+
+    public override int DisplayAmount => _counter;
+
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new PowerVar<TorquePower>(3m),
+        new CardsVar(1)
+    };
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromPower<TorquePower>()
+    };
+
+    public override Task BeforeCombatStart()
+    {
+        _counter = 0;
+        InvokeDisplayAmountChanged();
+        return Task.CompletedTask;
+    }
+
+    public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner != Owner) return;
+        _counter++;
+        if (_counter >= Threshold)
+        {
+            _counter = 0;
+            Flash();
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, null);
+            for (int i = 0; i < DynamicVars.Cards.IntValue; i++)
+            {
+                await CardPileCmd.Draw(choiceContext, Owner);
+            }
+        }
+        InvokeDisplayAmountChanged();
+    }
+}
+
+// 9. Shop Relic: Whenever you Exhaust a card, add a Cog into your Discard Pile.
+public sealed class SalvageMagnet : EngineerRelicModel
+{
+    public override RelicRarity Rarity => RelicRarity.Shop;
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
+        HoverTipFactory.FromCardWithCardHoverTips<Cog>().Concat(new[] { HoverTipFactory.FromKeyword(CardKeyword.Exhaust) });
+
+    public override async Task AfterCardExhausted(PlayerChoiceContext choiceContext, CardModel card, bool causedByEthereal)
+    {
+        if (card.Owner != Owner || Owner.Creature.CombatState == null) return;
+        Flash();
+        await EngineerHooks.CreateCogs(Owner, Owner.Creature.CombatState, PileType.Discard, 1);
+    }
+}

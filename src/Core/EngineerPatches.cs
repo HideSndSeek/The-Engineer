@@ -1,0 +1,880 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Godot;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Ancients;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Multiplayer.Serialization;
+using MegaCrit.Sts2.Core.Nodes.Combat;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
+using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
+using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
+using MegaCrit.Sts2.Core.Nodes.Screens.StatsScreen;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
+using TheEngineer.Cards;
+using TheEngineer.Cards.BasicAndAncient;
+using TheEngineer.Character;
+using TheEngineer.Potions;
+using TheEngineer.Powers;
+using TheEngineer.Relics;
+
+namespace TheEngineer.Core;
+
+internal static class EngineerTextureCache
+{
+    private static readonly Dictionary<string, Texture2D?> Cache = new();
+
+    public static Texture2D? Load(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+        if (Cache.TryGetValue(path, out var existing))
+        {
+            return existing;
+        }
+        Texture2D? tex = null;
+        try
+        {
+            if (ResourceLoader.Exists(path))
+            {
+                tex = ResourceLoader.Load<Texture2D>(path, null, ResourceLoader.CacheMode.Reuse);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Failed to load texture {path}: {ex.Message}");
+        }
+        Cache[path] = tex;
+        return tex;
+    }
+}
+
+// 1. Inject all Engineer models into ModelDb on startup
+[HarmonyPatch(typeof(ModelDb), "Init")]
+internal static class EngineerModelDbInitPatch
+{
+    private static void Postfix()
+    {
+        int injected = 0;
+        foreach (Type type in Assembly.GetExecutingAssembly().GetTypes())
+        {
+            if (!type.IsAbstract && !type.IsInterface && typeof(AbstractModel).IsAssignableFrom(type) && !ModelDb.Contains(type))
+            {
+                try
+                {
+                    ModelDb.Inject(type);
+                    injected++;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"[TheEngineer] Failed to inject {type.FullName}: {ex.Message}");
+                }
+            }
+        }
+        Log.Info($"[TheEngineer] Injected {injected} models into ModelDb.");
+    }
+}
+
+// 2. Guard ProgressSaveManager.UpdateEpochsPostRun from iterating custom characters
+[HarmonyPatch(typeof(ProgressSaveManager), "UpdateEpochsPostRun")]
+internal static class EngineerEpochGuardPatch
+{
+    [ThreadStatic]
+    internal static int Depth;
+
+    private static void Prefix() => Depth++;
+
+    private static Exception? Finalizer(Exception? __exception)
+    {
+        if (Depth > 0) Depth--;
+        return __exception;
+    }
+}
+
+// 3. Append Engineer to ModelDb.AllCharacters
+[HarmonyPatch(typeof(ModelDb), "get_AllCharacters")]
+internal static class EngineerAllCharactersPatch
+{
+    private static void Postfix(ref IEnumerable<CharacterModel> __result)
+    {
+        if (EngineerEpochGuardPatch.Depth > 0)
+        {
+            return;
+        }
+        CharacterModel? eng = ModelDb.GetByIdOrNull<CharacterModel>(ModelDb.GetId(typeof(Engineer)));
+        if (eng != null)
+        {
+            __result = __result.Concat(new[] { eng }).Distinct().ToArray();
+        }
+    }
+}
+
+// 4. Register all custom ModelIds into ModelIdSerializationCache for save/net compatibility
+[HarmonyPatch(typeof(ModelIdSerializationCache), "Init")]
+internal static class EngineerSerializationCachePatch
+{
+    private static void Postfix()
+    {
+        var entryToId = typeof(ModelIdSerializationCache).GetField("_entryNameToNetIdMap", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) as Dictionary<string, int>;
+        var idToEntry = typeof(ModelIdSerializationCache).GetField("_netIdToEntryNameMap", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) as List<string>;
+        var catToId = typeof(ModelIdSerializationCache).GetField("_categoryNameToNetIdMap", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) as Dictionary<string, int>;
+        var idToCat = typeof(ModelIdSerializationCache).GetField("_netIdToCategoryNameMap", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) as List<string>;
+        if (entryToId == null || idToEntry == null || catToId == null || idToCat == null)
+        {
+            return;
+        }
+
+        bool changed = false;
+        foreach (Type t in Assembly.GetExecutingAssembly().GetTypes())
+        {
+            if (t.IsAbstract || t.IsInterface || !typeof(AbstractModel).IsAssignableFrom(t))
+            {
+                continue;
+            }
+            ModelId id = ModelDb.GetId(t);
+            if (!catToId.ContainsKey(id.Category))
+            {
+                catToId[id.Category] = idToCat.Count;
+                idToCat.Add(id.Category);
+                changed = true;
+            }
+            if (!entryToId.ContainsKey(id.Entry))
+            {
+                entryToId[id.Entry] = idToEntry.Count;
+                idToEntry.Add(id.Entry);
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            typeof(ModelIdSerializationCache).GetProperty("EntryIdBitSize", BindingFlags.Static | BindingFlags.Public)
+                ?.SetValue(null, Mathf.CeilToInt(Math.Log2(idToEntry.Count)));
+            typeof(ModelIdSerializationCache).GetProperty("CategoryIdBitSize", BindingFlags.Static | BindingFlags.Public)
+                ?.SetValue(null, Mathf.CeilToInt(Math.Log2(idToCat.Count)));
+        }
+    }
+}
+
+// 5. Hook CardCmd.Upgrade to notify Engineer's in-combat upgrade synergies
+[HarmonyPatch(typeof(CardCmd), "Upgrade", new[] { typeof(IEnumerable<CardModel>), typeof(CardPreviewStyle) })]
+internal static class EngineerCardUpgradeHookPatch
+{
+    private static void Prefix(IEnumerable<CardModel> cards, out List<CardModel> __state)
+    {
+        __state = cards.Where(c => c != null && c.IsUpgradable).ToList();
+    }
+
+    private static void Postfix(List<CardModel> __state)
+    {
+        if (__state == null || __state.Count == 0)
+        {
+            return;
+        }
+        foreach (CardModel card in __state)
+        {
+            EngineerHooks.OnCardUpgradedInCombatSync(card);
+        }
+    }
+}
+
+// 6. Track Cog plays and Upgraded card plays per turn
+[HarmonyPatch(typeof(MegaCrit.Sts2.Core.Hooks.Hook), "AfterCardPlayed")]
+internal static class EngineerGlobalAfterCardPlayedPatch
+{
+    private static void Prefix(MegaCrit.Sts2.Core.Combat.ICombatState combatState, CardPlay cardPlay)
+    {
+        CardModel? card = cardPlay?.Card;
+        Player? owner = card?.Owner;
+        if (card == null || owner == null || combatState == null)
+        {
+            return;
+        }
+        var tracker = EngineerHooks.GetTracker(combatState, owner);
+        if (card is Cog)
+        {
+            tracker.CogsPlayedThisCombat++;
+        }
+        if (card.IsUpgraded)
+        {
+            tracker.PlayedUpgradedCardThisTurn = true;
+        }
+    }
+}
+
+// 7. Energy Icon Path for "engineer"
+[HarmonyPatch(typeof(EnergyIconHelper), "GetPath", new[] { typeof(string) })]
+internal static class EngineerEnergyIconPathPatch
+{
+    private static bool Prefix(string prefix, ref string __result)
+    {
+        if (prefix == "engineer")
+        {
+            __result = "res://images/packed/common_ui/card/energy_engineer.png";
+            return false;
+        }
+        return true;
+    }
+}
+
+// 8. Card Portrait patches for Engineer cards & Cog
+[HarmonyPatch(typeof(CardModel), "get_Portrait")]
+internal static class EngineerCardPortraitPatch
+{
+    private static bool Prefix(CardModel __instance, ref Texture2D __result)
+    {
+        if (__instance is not EngineerCardModel engCard)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engCard.CustomPortraitPath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(CardModel), "get_BigPortrait")]
+internal static class EngineerCardBigPortraitPatch
+{
+    private static bool Prefix(CardModel __instance, ref Texture2D __result)
+    {
+        if (__instance is not EngineerCardModel engCard)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engCard.CustomPortraitPath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(CardModel), "get_HasPortrait")]
+internal static class EngineerCardHasPortraitPatch
+{
+    private static bool Prefix(CardModel __instance, ref bool __result)
+    {
+        if (__instance is not EngineerCardModel engCard)
+        {
+            return true;
+        }
+        __result = ResourceLoader.Exists(engCard.CustomPortraitPath);
+        return false;
+    }
+}
+
+// 9. Relic Icon & Outline patches for Engineer relics
+[HarmonyPatch(typeof(RelicModel), "get_Icon")]
+internal static class EngineerRelicIconPatch
+{
+    private static bool Prefix(RelicModel __instance, ref Texture2D __result)
+    {
+        if (__instance is not EngineerRelicModel engRelic)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomIconPath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(RelicModel), "get_BigIcon")]
+internal static class EngineerRelicBigIconPatch
+{
+    private static bool Prefix(RelicModel __instance, ref Texture2D __result)
+    {
+        if (__instance is not EngineerRelicModel engRelic)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomIconPath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(RelicModel), "get_IconOutline")]
+internal static class EngineerRelicOutlinePatch
+{
+    private static bool Prefix(RelicModel __instance, ref Texture2D __result)
+    {
+        if (__instance is not EngineerRelicModel engRelic)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomOutlinePath)
+                      ?? EngineerTextureCache.Load(engRelic.CustomIconPath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+// 10. Potion Image & Outline patches
+[HarmonyPatch(typeof(PotionModel), "get_Image")]
+internal static class EngineerPotionImagePatch
+{
+    private static bool Prefix(PotionModel __instance, ref Texture2D __result)
+    {
+        if (__instance is not EngineerPotionModel engPot)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engPot.CustomImagePath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PotionModel), "get_LargeImage")]
+internal static class EngineerPotionLargeImagePatch
+{
+    private static bool Prefix(PotionModel __instance, ref Texture2D __result)
+    {
+        if (__instance is not EngineerPotionModel engPot)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engPot.CustomImagePath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PotionModel), "get_Outline")]
+internal static class EngineerPotionOutlinePatch
+{
+    private static bool Prefix(PotionModel __instance, ref Texture2D? __result)
+    {
+        if (__instance is not EngineerPotionModel engPot)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engPot.CustomOutlinePath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+// 11. Power Icon patches
+[HarmonyPatch(typeof(PowerModel), "get_Icon")]
+internal static class EngineerPowerIconPatch
+{
+    private static bool Prefix(PowerModel __instance, ref Texture2D __result)
+    {
+        if (__instance is not EngineerPowerModel engPow)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engPow.CustomIconPath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PowerModel), "get_BigIcon")]
+internal static class EngineerPowerBigIconPatch
+{
+    private static bool Prefix(PowerModel __instance, ref Texture2D __result)
+    {
+        if (__instance is not EngineerPowerModel engPow)
+        {
+            return true;
+        }
+        Texture2D? tex = EngineerTextureCache.Load(engPow.CustomIconPath);
+        if (tex != null)
+        {
+            __result = tex;
+            return false;
+        }
+        return true;
+    }
+}
+
+// 12. Character SFX & Multiplayer Hand Fallbacks (mechanical Defect SFX/hands)
+[HarmonyPatch(typeof(CharacterModel), "get_AttackSfx")]
+internal static class EngineerAttackSfxPatch
+{
+    private static bool Prefix(CharacterModel __instance, ref string __result)
+    {
+        if (__instance is Engineer)
+        {
+            __result = "event:/sfx/characters/defect/defect_attack";
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(CharacterModel), "get_CastSfx")]
+internal static class EngineerCastSfxPatch
+{
+    private static bool Prefix(CharacterModel __instance, ref string __result)
+    {
+        if (__instance is Engineer)
+        {
+            __result = "event:/sfx/characters/defect/defect_cast";
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(CharacterModel), "get_ArmPointingTexture")]
+internal static class EngineerArmPointPatch
+{
+    private static bool Prefix(CharacterModel __instance, ref Texture2D __result)
+    {
+        if (__instance is Engineer)
+        {
+            __result = ModelDb.Character<Defect>().ArmPointingTexture;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(CharacterModel), "get_ArmRockTexture")]
+internal static class EngineerArmRockPatch
+{
+    private static bool Prefix(CharacterModel __instance, ref Texture2D __result)
+    {
+        if (__instance is Engineer)
+        {
+            __result = ModelDb.Character<Defect>().ArmRockTexture;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(CharacterModel), "get_ArmPaperTexture")]
+internal static class EngineerArmPaperPatch
+{
+    private static bool Prefix(CharacterModel __instance, ref Texture2D __result)
+    {
+        if (__instance is Engineer)
+        {
+            __result = ModelDb.Character<Defect>().ArmPaperTexture;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(CharacterModel), "get_ArmScissorsTexture")]
+internal static class EngineerArmScissorsPatch
+{
+    private static bool Prefix(CharacterModel __instance, ref Texture2D __result)
+    {
+        if (__instance is Engineer)
+        {
+            __result = ModelDb.Character<Defect>().ArmScissorsTexture;
+            return false;
+        }
+        return true;
+    }
+}
+
+// 13. Non-Spine 2D Visuals & Merchant Animation Guards
+[HarmonyPatch(typeof(NCreatureVisuals), "_Ready")]
+internal static class EngineerCreatureVisualsReadyPatch
+{
+    private static void Postfix(NCreatureVisuals __instance)
+    {
+        if (__instance.Name == (StringName)"Engineer" && __instance.GetNodeOrNull<Node2D>("%Visuals") is Sprite2D sprite)
+        {
+            EngineerVisualsAnimator.AttachIdleBreathing(sprite);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCreature), "SetAnimationTrigger")]
+internal static class EngineerCreatureAnimTriggerPatch
+{
+    private static void Postfix(NCreature __instance, string trigger)
+    {
+        if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer")
+        {
+            EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, trigger);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NMerchantCharacter), "_Ready")]
+internal static class EngineerMerchantReadyPatch
+{
+    private static bool Prefix(NMerchantCharacter __instance)
+    {
+        if (__instance.GetChildCount() == 0)
+        {
+            return false;
+        }
+        Node child = __instance.GetChild(0);
+        if (child.GetClass() != "SpineSprite")
+        {
+            if (child is Node2D n2d)
+            {
+                EngineerVisualsAnimator.AttachIdleBreathing(n2d);
+            }
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(NMerchantCharacter), "PlayAnimation")]
+internal static class EngineerMerchantPlayAnimPatch
+{
+    private static bool Prefix(NMerchantCharacter __instance)
+    {
+        if (__instance.GetChildCount() == 0)
+        {
+            return false;
+        }
+        return __instance.GetChild(0).GetClass() == "SpineSprite";
+    }
+}
+
+// 14. Character Select Button Scaling when 7+ characters exist
+[HarmonyPatch(typeof(NCharacterSelectScreen), "InitCharacterButtons")]
+internal static class EngineerCharSelectFitPatch
+{
+    private static readonly AccessTools.FieldRef<NCharacterSelectScreen, Control> ContainerRef =
+        AccessTools.FieldRefAccess<NCharacterSelectScreen, Control>("_charButtonContainer");
+
+    private static void Postfix(NCharacterSelectScreen __instance)
+    {
+        Control? container = ContainerRef(__instance);
+        if (container == null)
+        {
+            return;
+        }
+        int count = container.GetChildCount();
+        if (count > 7)
+        {
+            float scale = Math.Clamp(7.2f / count, 0.72f, 1.0f);
+            container.Scale = new Vector2(scale, scale);
+        }
+    }
+}
+
+// 15. Card Library Pool Filter Button
+[HarmonyPatch(typeof(NCardLibrary), "_Ready")]
+internal static class EngineerCardLibraryPatch
+{
+    private static void Postfix(NCardLibrary __instance)
+    {
+        try
+        {
+            if (__instance.FindChild("EngineerPool", recursive: true, owned: false) != null)
+            {
+                return;
+            }
+            CharacterModel? eng = ModelDb.GetByIdOrNull<CharacterModel>(ModelDb.GetId(typeof(Engineer)));
+            if (eng == null)
+            {
+                return;
+            }
+            if (AccessTools.Field(typeof(NCardLibrary), "_foolFilter")?.GetValue(__instance) is not NCardPoolFilter template)
+            {
+                template = AccessTools.Field(typeof(NCardLibrary), "_necrobinderFilter")?.GetValue(__instance) as NCardPoolFilter;
+                if (template == null) return;
+            }
+            var poolFilters = AccessTools.Field(typeof(NCardLibrary), "_poolFilters")?.GetValue(__instance) as Dictionary<NCardPoolFilter, Func<CardModel, bool>>;
+            var charPoolFilters = AccessTools.Field(typeof(NCardLibrary), "_cardPoolFilters")?.GetValue(__instance) as Dictionary<CharacterModel, NCardPoolFilter>;
+            if (poolFilters == null || charPoolFilters == null)
+            {
+                return;
+            }
+
+            MethodInfo? updateMethod = AccessTools.Method(typeof(NCardLibrary), "UpdateCardPoolFilter");
+            FieldInfo? lastHoveredField = AccessTools.Field(typeof(NCardLibrary), "_lastHoveredControl");
+
+            NCardPoolFilter filter = (NCardPoolFilter)template.Duplicate(6);
+            filter.Name = "EngineerPool";
+            FixOwnerRecursive(filter, filter);
+            Control? imgCtrl = filter.GetNodeOrNull<Control>("Image");
+            if (imgCtrl?.GetMaterial() is ShaderMaterial mat)
+            {
+                imgCtrl.Material = (ShaderMaterial)mat.Duplicate();
+            }
+            Node parent = template.GetParent();
+            parent.AddChild(filter, forceReadableName: false, Node.InternalMode.Disabled);
+            parent.MoveChild(filter, template.GetIndex() + 1);
+
+            Texture2D? icon = EngineerTextureCache.Load("res://images/ui/top_panel/character_icon_engineer.png");
+            if (imgCtrl is TextureRect rect && icon != null)
+            {
+                rect.Texture = icon;
+            }
+            filter.Loc = new LocString("characters", "ENGINEER.title");
+            filter.Visible = true;
+
+            HashSet<ModelId> engCardIds = ModelDb.CardPool<EngineerCardPool>().AllCardIds.ToHashSet();
+            poolFilters[filter] = c => engCardIds.Contains(c.Id);
+            charPoolFilters[eng] = filter;
+
+            if (updateMethod != null)
+            {
+                filter.Connect("Toggled", Callable.From((NCardPoolFilter f) => updateMethod.Invoke(__instance, new object[] { f })));
+            }
+            if (lastHoveredField != null)
+            {
+                filter.Connect(Control.SignalName.FocusEntered, Callable.From(() => lastHoveredField.SetValue(__instance, filter)));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Failed to inject CardLibrary filter: {ex.Message}");
+        }
+    }
+
+    private static void FixOwnerRecursive(Node node, Node owner)
+    {
+        foreach (Node child in node.GetChildren())
+        {
+            child.Owner = owner;
+            FixOwnerRecursive(child, owner);
+        }
+    }
+}
+
+// 16. Stats Screen Character Section
+[HarmonyPatch(typeof(NGeneralStatsGrid), "LoadStats")]
+internal static class EngineerStatsGridPatch
+{
+    private static readonly MethodInfo? CreateCharSection = AccessTools.Method(typeof(NGeneralStatsGrid), "CreateCharacterSection");
+    private static readonly AccessTools.FieldRef<NGeneralStatsGrid, Control> StatContainerRef =
+        AccessTools.FieldRefAccess<NGeneralStatsGrid, Control>("_characterStatContainer");
+    private static readonly AccessTools.FieldRef<NCharacterStats, CharacterStats> CharStatsRef =
+        AccessTools.FieldRefAccess<NCharacterStats, CharacterStats>("_characterStats");
+
+    private static void Postfix(NGeneralStatsGrid __instance)
+    {
+        if (CreateCharSection == null) return;
+        CharacterModel? eng = ModelDb.GetByIdOrNull<CharacterModel>(ModelDb.GetId(typeof(Engineer)));
+        if (eng == null) return;
+        Control? container = StatContainerRef(__instance);
+        if (container != null && container.GetChildren().OfType<NCharacterStats>().Any(s => CharStatsRef(s)?.Id == eng.Id))
+        {
+            return;
+        }
+        CreateCharSection.Invoke(__instance, new object[] { SaveManager.Instance.Progress, eng.Id });
+    }
+}
+
+// 17. Archaic Tooth Transcendence: Rivet -> Titan Rivet
+[HarmonyPatch(typeof(ArchaicTooth), "TranscendenceUpgrades", MethodType.Getter)]
+internal static class EngineerArchaicToothPatch
+{
+    private static void Postfix(ref Dictionary<ModelId, CardModel> __result)
+    {
+        if (__result != null)
+        {
+            __result[ModelDb.Card<Rivet>().Id] = ModelDb.Card<TitanRivet>();
+        }
+    }
+}
+
+// 18. Touch of Orobas Refinement: Pocket Wrench -> Masterwork Wrench
+[HarmonyPatch(typeof(TouchOfOrobas), "GetUpgradedStarterRelic")]
+internal static class EngineerTouchOfOrobasPatch
+{
+    private static void Postfix(RelicModel starterRelic, ref RelicModel __result)
+    {
+        if (starterRelic is PocketWrench)
+        {
+            __result = ModelDb.Relic<MasterworkWrench>();
+        }
+    }
+}
+
+// 19. Ancient Dialogues for all 9 Ancients
+[HarmonyPatch(typeof(AncientDialogueSet), "PopulateLocKeys")]
+internal static class EngineerAncientDialoguePatch
+{
+    private static void Postfix(AncientDialogueSet __instance, string ancientEntry)
+    {
+        string engEntry = ModelDb.GetId(typeof(Engineer)).Entry;
+        if (__instance.CharacterDialogues.ContainsKey(engEntry))
+        {
+            return;
+        }
+        IReadOnlyList<AncientDialogue>? list = ancientEntry switch
+        {
+            "NEOW" or "NONUPEIPE" or "DARV" or "VAKUU" or "PAEL" or "OROBAS" or "TANX" or "TEZCATARA" => new[]
+            {
+                MakeDialogue(1, 0),
+                MakeDialogue(1, 1),
+                MakeDialogue(1, 4)
+            },
+            "THE_ARCHITECT" => new[]
+            {
+                MakeArchitectDialogue(1, 0),
+                MakeArchitectDialogue(1, 1),
+                MakeArchitectDialogue(1, 2)
+            },
+            _ => null
+        };
+        if (list == null) return;
+
+        try
+        {
+            __instance.CharacterDialogues[engEntry] = list;
+            for (int i = 0; i < list.Count; i++)
+            {
+                list[i].PopulateLines(ancientEntry, engEntry, i);
+                var lines = list[i].Lines;
+                for (int j = 0; j < lines.Count - 1; j++)
+                {
+                    if (lines[j].LineText != null)
+                    {
+                        string key = lines[j].LineText.LocEntryKey;
+                        string prefix = key.Substring(0, key.LastIndexOf('.'));
+                        lines[j].NextButtonText = new LocString("ancients", prefix + ".next");
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Ancient dialogue injection failed for {ancientEntry}: {ex.Message}");
+        }
+    }
+
+    private static AncientDialogue MakeDialogue(int lineCount, int visitIndex)
+    {
+        var sfx = new string[lineCount];
+        Array.Fill(sfx, "");
+        return new AncientDialogue(sfx) { VisitIndex = visitIndex };
+    }
+
+    private static AncientDialogue MakeArchitectDialogue(int lineCount, int visitIndex)
+    {
+        var sfx = new string[lineCount];
+        Array.Fill(sfx, "");
+        return new AncientDialogue(sfx)
+        {
+            VisitIndex = visitIndex,
+            StartAttackers = ArchitectAttackers.None,
+            EndAttackers = ArchitectAttackers.Both
+        };
+    }
+}
+
+// 20. Safe Combat Victory & Architect Run Victory for Custom Character
+[HarmonyPatch(typeof(SaveManager), "UpdateProgressAfterCombatWon")]
+internal static class EngineerCombatWonEpochPatch
+{
+    private static bool Prefix(Player localPlayer, CombatRoom combatRoom)
+    {
+        if (localPlayer?.Character is not Engineer)
+        {
+            return true;
+        }
+        ModelId? encId = combatRoom.CombatState?.Encounter?.Id;
+        if (encId != null)
+        {
+            SaveManager.Instance.Progress.GetOrCreateEncounterStats(encId);
+            SaveManager.Instance.SaveProgressFile();
+        }
+        return false;
+    }
+}
+
+[HarmonyPatch(typeof(TheArchitect), "WinRun")]
+internal static class EngineerArchitectWinRunPatch
+{
+    private static readonly MethodInfo? PublicWinRun = typeof(RunManager).GetMethod("WinRun", BindingFlags.Instance | BindingFlags.Public, Type.EmptyTypes);
+    private static readonly MethodInfo? SetEventState = AccessTools.Method(typeof(EventModel), "SetEventState", new[] { typeof(LocString), typeof(IEnumerable<EventOption>) });
+
+    private static bool Prefix(TheArchitect __instance, ref Task __result)
+    {
+        if (AccessTools.Field(typeof(TheArchitect), "_dialogue")?.GetValue(__instance) != null)
+        {
+            return true;
+        }
+        __result = WinRunFallback(__instance);
+        return false;
+    }
+
+    private static async Task WinRunFallback(TheArchitect architect)
+    {
+        if (PublicWinRun != null)
+        {
+            if (LocalContext.IsMe(architect.Owner))
+            {
+                await (Task)PublicWinRun.Invoke(RunManager.Instance, null)!;
+            }
+            try
+            {
+                SetEventState?.Invoke(architect, new object[] { new LocString("ancients", "PROCEED.description"), Array.Empty<EventOption>() });
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"[TheEngineer] Architect SetEventState fallback error: {ex.Message}");
+                return;
+            }
+        }
+        if (LocalContext.IsMe(architect.Owner))
+        {
+            RunManager.Instance.ActChangeSynchronizer.SetLocalPlayerReady();
+        }
+    }
+}

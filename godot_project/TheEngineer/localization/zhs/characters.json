@@ -1,0 +1,19 @@
+{
+  "ENGINEER.aromaPrinciple": "[sine][aqua]……量两次……切一次……齿轮永不停转……[/aqua][/sine]",
+  "ENGINEER.banter.alive.endTurnPing": "公差要超限了。",
+  "ENGINEER.banter.dead.endTurnPing": "……",
+  "ENGINEER.bestiaryQuote": "它停下来之前可没法拆解。",
+  "ENGINEER.cardsModifierDescription": "工程师的卡牌现在会出现在奖励和商店中。",
+  "ENGINEER.cardsModifierTitle": "工程师卡牌",
+  "ENGINEER.description": "曾维护高塔齿轮运转的放逐工匠。\n借助[gold]扭矩[/gold]、[gold]齿轮[/gold]与战中改造的原型器械，将亲手铸造的高塔拆解殆尽。",
+  "ENGINEER.eventDeathPrevention": "这摊烂摊子除了我谁来修？",
+  "ENGINEER.goldMonologue": "[sine]好黄铜可不便宜……[/sine]",
+  "ENGINEER.possessiveAdjective": "他的",
+  "ENGINEER.pronounObject": "他",
+  "ENGINEER.pronounPossessive": "他的",
+  "ENGINEER.pronounSubject": "他",
+  "ENGINEER.shortTitle": "工程师",
+  "ENGINEER.title": "工程师",
+  "ENGINEER.titleObject": "工程师",
+  "ENGINEER.unlockText": "已默认解锁。"
+}

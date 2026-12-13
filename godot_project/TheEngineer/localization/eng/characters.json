@@ -1,0 +1,19 @@
+{
+  "ENGINEER.aromaPrinciple": "[sine][aqua]...measure twice... cut once... never stop turning...[/aqua][/sine]",
+  "ENGINEER.banter.alive.endTurnPing": "Tolerance is slipping.",
+  "ENGINEER.banter.dead.endTurnPing": "...",
+  "ENGINEER.bestiaryQuote": "Can't take it apart until it stops moving.",
+  "ENGINEER.cardsModifierDescription": "Engineer cards will now appear in rewards and shops.",
+  "ENGINEER.cardsModifierTitle": "Engineer Cards",
+  "ENGINEER.description": "A former Spirewright cast out of the underworks.\nBends [gold]Torque[/gold], [gold]Cogs[/gold], and field-upgraded contraptions to dismantle the Spire.",
+  "ENGINEER.eventDeathPrevention": "Who else is going to fix this mess?",
+  "ENGINEER.goldMonologue": "[sine]Good brass doesn't come cheap...[/sine]",
+  "ENGINEER.possessiveAdjective": "his",
+  "ENGINEER.pronounObject": "him",
+  "ENGINEER.pronounPossessive": "his",
+  "ENGINEER.pronounSubject": "he",
+  "ENGINEER.shortTitle": "Engineer",
+  "ENGINEER.title": "The Engineer",
+  "ENGINEER.titleObject": "The Engineer",
+  "ENGINEER.unlockText": "Unlocked automatically."
+}
