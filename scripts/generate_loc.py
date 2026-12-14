@@ -118,8 +118,8 @@ CARDS = {
         "齿轮碾压", "造成{CalculatedDamage:diff()}点伤害。\n你[gold]手牌[/gold]中每有另一张[gold]已升级[/gold]的牌，额外造成{ExtraDamage:diff()}点伤害。"
     ),
     "SPARK_PLUG": (
-        "Spark Plug", "Deal {Damage:diff()} damage.\nIf you have [gold]Torque[/gold], draw {Cards:diff()} card.",
-        "火花塞", "造成{Damage:diff()}点伤害。\n若你拥有[gold]扭矩[/gold]，抽{Cards:diff()}张牌。"
+        "Spark Plug", "Deal {Damage:diff()} damage.\nIf this consumed [gold]Torque[/gold], draw {Cards:diff()} card.",
+        "火花塞", "造成{Damage:diff()}点伤害。\n若消耗了[gold]扭矩[/gold]，抽{Cards:diff()}张牌。"
     ),
     "HEAVY_WRENCH": (
         "Heavy Wrench", "Deal {Damage:diff()} damage.\nGain {TorquePower:diff()} [gold]Torque[/gold].",
@@ -174,8 +174,8 @@ CARDS = {
         "原型钻头", "造成{Damage:diff()}点伤害{HitCount:diff()}次。\n可以被无限次[gold]升级[/gold]。"
     ),
     "STEAM_VENT": (
-        "Steam Vent", "Deal {Damage:diff()} damage to ALL enemies.\nIf you have [gold]Torque[/gold], apply {WeakPower:diff()} [gold]Weak[/gold] to ALL enemies.",
-        "蒸汽喷射", "对所有敌人造成{Damage:diff()}点伤害。\n若你拥有[gold]扭矩[/gold]，对所有敌人给予{WeakPower:diff()}层[gold]虚弱[/gold]。"
+        "Steam Vent", "Deal {Damage:diff()} damage to ALL enemies.\nIf this consumed [gold]Torque[/gold], apply {WeakPower:diff()} [gold]Weak[/gold] to ALL enemies.",
+        "蒸汽喷射", "对所有敌人造成{Damage:diff()}点伤害。\n若消耗了[gold]扭矩[/gold]，对所有敌人给予{WeakPower:diff()}层[gold]虚弱[/gold]。"
     ),
     "JACKHAMMER": (
         "Jackhammer", "Deal {Damage:diff()} damage {HitCount:diff()} times.",

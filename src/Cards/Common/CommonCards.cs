@@ -179,7 +179,7 @@ public sealed class GearGrind : EngineerCardModel
     }
 }
 
-// 9. Spark Plug: 0E Attack. Deal 4 [6] damage. If you have Torque, draw 1 card.
+// 9. Spark Plug: 0E Attack. Deal 4 [6] damage. If this consumed Torque, draw 1 card.
 public sealed class SparkPlug : EngineerCardModel
 {
     protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;

@@ -39,7 +39,7 @@ public sealed class PrototypeDrill : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(1m);
 }
 
-// 2. Steam Vent: 1E Attack. Deal 7 [9] damage to ALL enemies. If you have Torque, apply 2 [3] Weak to ALL enemies.
+// 2. Steam Vent: 1E Attack. Deal 7 [9] damage to ALL enemies. If this consumed Torque, apply 2 [3] Weak to ALL enemies.
 public sealed class SteamVent : EngineerCardModel
 {
     protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
