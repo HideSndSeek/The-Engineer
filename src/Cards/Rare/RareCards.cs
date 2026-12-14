@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Commands.Builders;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -10,6 +11,7 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
@@ -66,11 +68,24 @@ public sealed class HydraulicPress : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
 }
 
-// 3. Prototype Cannon: 2E Attack. Can be Upgraded any number of times. Deal 12 [+4 per Upgrade] damage.
+// 3. Prototype Cannon: 2E Attack. THE Engineer's sole infinitely-upgradable card (modeled on DingyDagger & Searing Blow).
+// Quadratic scaling (3 + CurrentUpgradeLevel per Upgrade), evolves title at +3 (Refined) and +6 (Masterwork).
 // Whenever you play a Cog while this is in your Hand, Upgrade this card.
 public sealed class PrototypeCannon : EngineerCardModel
 {
-    public override int MaxUpgradeLevel => 99;
+    public override int MaxUpgradeLevel => 999999999;
+
+    public override string Title
+    {
+        get
+        {
+            int lvl = CurrentUpgradeLevel;
+            string key = lvl < 3 ? "PROTOTYPE_CANNON.title" : (lvl < 6 ? "PROTOTYPE_CANNON.title.refined" : "PROTOTYPE_CANNON.title.masterwork");
+            string baseTitle = new LocString("cards", key).GetFormattedText();
+            return lvl > 0 ? $"{baseTitle}+{lvl}" : baseTitle;
+        }
+    }
+
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(12m, ValueProp.Move) };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>();
     public PrototypeCannon() : base(2, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy) { }
@@ -90,7 +105,7 @@ public sealed class PrototypeCannon : EngineerCardModel
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3 + CurrentUpgradeLevel);
 }
 
 // 4. Masterwork Strike: 1E Attack. Deal 6 [8] damage + 2 [3] for each Upgraded card in combat.
@@ -240,21 +255,46 @@ public sealed class ThermalLance : EngineerCardModel
 
 // === RARE SKILLS (8) ===
 
-// 10. Prototype Vault: 2E Skill, Retain, Exhaust. Can be Upgraded any number of times. Gain 14 [+4 per Upgrade] Block.
+// 10. Prototype Vault: 2E Skill, Retain, Exhaust. Gain 16 [22] Block. When Retained, increase Block by 5 [7] this combat.
 public sealed class PrototypeVault : EngineerCardModel
 {
-    public override int MaxUpgradeLevel => 99;
+    private decimal _extraBlockFromRetain;
     public override bool GainsBlock => true;
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Retain, CardKeyword.Exhaust };
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new BlockVar(14m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new BlockVar(16m, ValueProp.Move),
+        new DynamicVar("Increase", 5m)
+    };
     public PrototypeVault() : base(2, CardType.Skill, CardRarity.Rare, TargetType.Self) { }
+
+    public override Task BeforeSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (side == CombatSide.Player && Pile?.Type == PileType.Hand && ShouldRetainThisTurn)
+        {
+            decimal inc = DynamicVars["Increase"].BaseValue;
+            DynamicVars.Block.BaseValue += inc;
+            _extraBlockFromRetain += inc;
+        }
+        return Task.CompletedTask;
+    }
+
+    protected override void AfterDowngraded()
+    {
+        base.AfterDowngraded();
+        DynamicVars.Block.BaseValue += _extraBlockFromRetain;
+    }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(4m);
+    protected override void OnUpgrade()
+    {
+        DynamicVars.Block.UpgradeValueBy(6m);
+        DynamicVars["Increase"].UpgradeValueBy(2m);
+    }
 }
 
 // 11. Master Blueprint: 2E [1E+] Skill, Exhaust. Upgrade ALL cards in your Draw Pile, Hand, and Discard Pile for the rest of combat.

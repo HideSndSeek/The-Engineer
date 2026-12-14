@@ -63,20 +63,37 @@ public sealed class TwinPiston : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(1m);
 }
 
-// 3. Prototype Bolt: 1E Attack. Can be Upgraded any number of times. Deal 6 [+3 per Upgrade] damage.
+// 3. Prototype Bolt: 1E Attack. Deal 7 [9] damage. Increase this card's damage by 2 [3] this combat.
 public sealed class PrototypeBolt : EngineerCardModel
 {
-    public override int MaxUpgradeLevel => 99;
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(6m, ValueProp.Move) };
+    private decimal _extraDamageFromPlays;
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new DamageVar(7m, ValueProp.Move),
+        new DynamicVar("Increase", 2m)
+    };
     public PrototypeBolt() : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
+        decimal inc = DynamicVars["Increase"].BaseValue;
+        DynamicVars.Damage.BaseValue += inc;
+        _extraDamageFromPlays += inc;
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
+    protected override void AfterDowngraded()
+    {
+        base.AfterDowngraded();
+        DynamicVars.Damage.BaseValue += _extraDamageFromPlays;
+    }
+
+    protected override void OnUpgrade()
+    {
+        DynamicVars.Damage.UpgradeValueBy(2m);
+        DynamicVars["Increase"].UpgradeValueBy(1m);
+    }
 }
 
 // 4. Shrapnel Blast: 1E Attack. Deal 7 [10] damage to ALL enemies.

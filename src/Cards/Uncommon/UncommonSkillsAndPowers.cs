@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -22,21 +23,46 @@ namespace TheEngineer.Cards.Uncommon;
 
 // === UNCOMMON SKILLS (16) ===
 
-// 13. Prototype Shield: 1E Skill, Retain. Can be Upgraded any number of times. Gain 6 [+2 per Upgrade] Block.
+// 13. Prototype Shield: 1E Skill, Retain. Gain 6 [8] Block. When Retained, increase Block by 2 [3] this combat.
 public sealed class PrototypeShield : EngineerCardModel
 {
-    public override int MaxUpgradeLevel => 99;
+    private decimal _extraBlockFromRetain;
     public override bool GainsBlock => true;
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Retain };
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new BlockVar(6m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new BlockVar(6m, ValueProp.Move),
+        new DynamicVar("Increase", 2m)
+    };
     public PrototypeShield() : base(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self) { }
+
+    public override Task BeforeSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (side == CombatSide.Player && Pile?.Type == PileType.Hand && ShouldRetainThisTurn)
+        {
+            decimal inc = DynamicVars["Increase"].BaseValue;
+            DynamicVars.Block.BaseValue += inc;
+            _extraBlockFromRetain += inc;
+        }
+        return Task.CompletedTask;
+    }
+
+    protected override void AfterDowngraded()
+    {
+        base.AfterDowngraded();
+        DynamicVars.Block.BaseValue += _extraBlockFromRetain;
+    }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(2m);
+    protected override void OnUpgrade()
+    {
+        DynamicVars.Block.UpgradeValueBy(2m);
+        DynamicVars["Increase"].UpgradeValueBy(1m);
+    }
 }
 
 // 14. Overhaul: 1E Skill, Exhaust. Upgrade ALL cards in your Hand. Gain 2 [3] Torque.

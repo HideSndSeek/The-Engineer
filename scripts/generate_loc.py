@@ -94,8 +94,8 @@ CARDS = {
         "双联活塞", "造成{Damage:diff()}点伤害{HitCount:diff()}次。"
     ),
     "PROTOTYPE_BOLT": (
-        "Prototype Bolt", "Deal {Damage:diff()} damage.\nCan be [gold]Upgraded[/gold] any number of times.",
-        "原型弩箭", "造成{Damage:diff()}点伤害。\n可以被无限次[gold]升级[/gold]。"
+        "Prototype Bolt", "Deal {Damage:diff()} damage.\nIncrease this card's damage by {Increase:diff()} this combat.",
+        "原型弩箭", "造成{Damage:diff()}点伤害。\n本场战斗中每打出一次，此牌伤害提高{Increase:diff()}点。"
     ),
     "SHRAPNEL_BLAST": (
         "Shrapnel Blast", "Deal {Damage:diff()} damage to ALL enemies.",
@@ -170,8 +170,8 @@ CARDS = {
 
     # Uncommon Attacks (12)
     "PROTOTYPE_DRILL": (
-        "Prototype Drill", "Deal {Damage:diff()} damage {HitCount:diff()} times.\nCan be [gold]Upgraded[/gold] any number of times.",
-        "原型钻头", "造成{Damage:diff()}点伤害{HitCount:diff()}次。\n可以被无限次[gold]升级[/gold]。"
+        "Prototype Drill", "Deal {Damage:diff()} damage {HitCount:diff()} times.",
+        "原型钻头", "造成{Damage:diff()}点伤害{HitCount:diff()}次。"
     ),
     "STEAM_VENT": (
         "Steam Vent", "Deal {Damage:diff()} damage to ALL enemies.\nIf this consumed [gold]Torque[/gold], apply {WeakPower:diff()} [gold]Weak[/gold] to ALL enemies.",
@@ -202,8 +202,8 @@ CARDS = {
         "过压爆裂", "对所有敌人造成{Damage:diff()}点伤害。\n[gold]手牌[/gold]中每有另一张[gold]已升级[/gold]的牌，耗能减少1{energyPrefix:energyIcons(1)}。"
     ),
     "PROTOTYPE_MORTAR": (
-        "Prototype Mortar", "Deal {Damage:diff()} damage to ALL enemies.\nCan be [gold]Upgraded[/gold] any number of times.",
-        "原型迫击炮", "对所有敌人造成{Damage:diff()}点伤害。\n可以被无限次[gold]升级[/gold]。"
+        "Prototype Mortar", "Deal {Damage:diff()} damage to ALL enemies.\nWhen [gold]Retained[/gold], increase its damage by {Increase:diff()} this combat.",
+        "原型迫击炮", "对所有敌人造成{Damage:diff()}点伤害。\n每次被[gold]保留[/gold]时，本场战斗伤害提高{Increase:diff()}点。"
     ),
     "RIVET_GUN": (
         "Rivet Gun", "Deal {Damage:diff()} damage X times.\nAdd X [gold]Cogs[/gold] into your [gold]Hand[/gold].",
@@ -221,8 +221,8 @@ CARDS = {
 
     # Uncommon Skills (16)
     "PROTOTYPE_SHIELD": (
-        "Prototype Shield", "Gain {Block:diff()} [gold]Block[/gold].\nCan be [gold]Upgraded[/gold] any number of times.",
-        "原型护盾", "获得{Block:diff()}点[gold]格挡[/gold]。\n可以被无限次[gold]升级[/gold]。"
+        "Prototype Shield", "Gain {Block:diff()} [gold]Block[/gold].\nWhen [gold]Retained[/gold], increase its [gold]Block[/gold] by {Increase:diff()} this combat.",
+        "原型护盾", "获得{Block:diff()}点[gold]格挡[/gold]。\n每次被[gold]保留[/gold]时，本场战斗格挡提高{Increase:diff()}点。"
     ),
     "OVERHAUL": (
         "Overhaul", "[gold]Upgrade[/gold] ALL cards in your [gold]Hand[/gold].\nGain {TorquePower:diff()} [gold]Torque[/gold].",
@@ -370,8 +370,8 @@ CARDS = {
 
     # Rare Skills (8)
     "PROTOTYPE_VAULT": (
-        "Prototype Vault", "Gain {Block:diff()} [gold]Block[/gold].\nCan be [gold]Upgraded[/gold] any number of times.",
-        "原型金库", "获得{Block:diff()}点[gold]格挡[/gold]。\n可以被无限次[gold]升级[/gold]。"
+        "Prototype Vault", "Gain {Block:diff()} [gold]Block[/gold].\nWhen [gold]Retained[/gold], increase its [gold]Block[/gold] by {Increase:diff()} this combat.",
+        "原型金库", "获得{Block:diff()}点[gold]格挡[/gold]。\n每次被[gold]保留[/gold]时，本场战斗格挡提高{Increase:diff()}点。"
     ),
     "MASTER_BLUEPRINT": (
         "Master Blueprint", "[gold]Upgrade[/gold] ALL cards in your [gold]Draw Pile[/gold], [gold]Hand[/gold], and [gold]Discard Pile[/gold] for the rest of combat.",
@@ -807,6 +807,10 @@ def main():
         if len(vals) >= 6:
             cards_eng[f"{k}.selectionScreenPrompt"] = vals[4]
             cards_zhs[f"{k}.selectionScreenPrompt"] = vals[5]
+    cards_eng["PROTOTYPE_CANNON.title.refined"] = "Refined Cannon"
+    cards_eng["PROTOTYPE_CANNON.title.masterwork"] = "Masterwork Cannon"
+    cards_zhs["PROTOTYPE_CANNON.title.refined"] = "精工重炮"
+    cards_zhs["PROTOTYPE_CANNON.title.masterwork"] = "终极重炮"
     write_json("eng", "cards", cards_eng)
     write_json("zhs", "cards", cards_zhs)
 

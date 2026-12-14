@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -18,10 +19,9 @@ using TheEngineer.Powers;
 
 namespace TheEngineer.Cards.Uncommon;
 
-// 1. Prototype Drill: 1E Attack. Can be Upgraded any number of times. Deal 2 [+1 per Upgrade] damage 3 times.
+// 1. Prototype Drill: 1E Attack. Deal 2 [3] damage 3 times.
 public sealed class PrototypeDrill : EngineerCardModel
 {
-    public override int MaxUpgradeLevel => 99;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(2m, ValueProp.Move),
@@ -223,20 +223,45 @@ public sealed class Overpressure : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
 }
 
-// 9. Prototype Mortar: 2E Attack, Retain. Can be Upgraded any number of times. Deal 9 [+3 per Upgrade] damage to ALL enemies.
+// 9. Prototype Mortar: 2E Attack, Retain. Deal 10 [14] damage to ALL enemies. When Retained, increase damage by 3 [4] this combat.
 public sealed class PrototypeMortar : EngineerCardModel
 {
-    public override int MaxUpgradeLevel => 99;
+    private decimal _extraDamageFromRetain;
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Retain };
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(9m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new DamageVar(10m, ValueProp.Move),
+        new DynamicVar("Increase", 3m)
+    };
     public PrototypeMortar() : base(2, CardType.Attack, CardRarity.Uncommon, TargetType.AllEnemies) { }
+
+    public override Task BeforeSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (side == CombatSide.Player && Pile?.Type == PileType.Hand && ShouldRetainThisTurn)
+        {
+            decimal inc = DynamicVars["Increase"].BaseValue;
+            DynamicVars.Damage.BaseValue += inc;
+            _extraDamageFromRetain += inc;
+        }
+        return Task.CompletedTask;
+    }
+
+    protected override void AfterDowngraded()
+    {
+        base.AfterDowngraded();
+        DynamicVars.Damage.BaseValue += _extraDamageFromRetain;
+    }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
+    protected override void OnUpgrade()
+    {
+        DynamicVars.Damage.UpgradeValueBy(4m);
+        DynamicVars["Increase"].UpgradeValueBy(1m);
+    }
 }
 
 // 10. Rivet Gun: X-cost Attack. Deal 5 [7] damage X times. Add X Cogs into your Hand.
