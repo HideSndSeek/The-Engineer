@@ -23,13 +23,13 @@ namespace TheEngineer.Cards.Rare;
 
 // === RARE ATTACKS (9) ===
 
-// 1. Wrecking Ball: 3E Attack. Deal 28 [36] damage. Torque affects this card 3 times.
+// 1. Wrecking Ball: 3E Attack. Deal 22 [28] damage. Torque affects this card 3 times.
 public sealed class WreckingBall : EngineerCardModel, ITorqueMultiplier
 {
     public int TorqueMultiplier => DynamicVars["Multiplier"].IntValue;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(28m, ValueProp.Move),
+        new DamageVar(22m, ValueProp.Move),
         new DynamicVar("Multiplier", 3m)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
@@ -41,13 +41,13 @@ public sealed class WreckingBall : EngineerCardModel, ITorqueMultiplier
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(8m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(6m);
 }
 
-// 2. Hydraulic Press: 2E Attack. Deal 15 [20] damage. Gain Block equal to unblocked damage dealt.
+// 2. Hydraulic Press: 2E Attack. Deal 11 [15] damage. Gain Block equal to unblocked damage dealt.
 public sealed class HydraulicPress : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(15m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(11m, ValueProp.Move) };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.Static(StaticHoverTip.Block) };
     public HydraulicPress() : base(2, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy) { }
 
@@ -63,15 +63,15 @@ public sealed class HydraulicPress : EngineerCardModel
         }
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(5m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
 }
 
-// 3. Prototype Cannon: 2E Attack. Can be Upgraded any number of times. Deal 16 [+6 per Upgrade] damage.
+// 3. Prototype Cannon: 2E Attack. Can be Upgraded any number of times. Deal 12 [+4 per Upgrade] damage.
 // Whenever you play a Cog while this is in your Hand, Upgrade this card.
 public sealed class PrototypeCannon : EngineerCardModel
 {
     public override int MaxUpgradeLevel => 99;
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(16m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(12m, ValueProp.Move) };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>();
     public PrototypeCannon() : base(2, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy) { }
 
@@ -90,17 +90,17 @@ public sealed class PrototypeCannon : EngineerCardModel
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(6m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
 }
 
-// 4. Masterwork Strike: 1E Attack. Deal 8 [10] damage + 4 [6] for each Upgraded card in combat.
+// 4. Masterwork Strike: 1E Attack. Deal 6 [8] damage + 2 [3] for each Upgraded card in combat.
 public sealed class MasterworkStrike : EngineerCardModel
 {
     protected override HashSet<CardTag> CanonicalTags => new HashSet<CardTag> { CardTag.Strike };
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new CalculationBaseVar(8m),
-        new ExtraDamageVar(4m),
+        new CalculationBaseVar(6m),
+        new ExtraDamageVar(2m),
         new CalculatedDamageVar(ValueProp.Move).WithMultiplier((CardModel card, Creature? _) => EngineerHooks.GetUpgradedCardsInCombat(card.Owner))
     };
     public MasterworkStrike() : base(1, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy) { }
@@ -114,7 +114,7 @@ public sealed class MasterworkStrike : EngineerCardModel
     protected override void OnUpgrade()
     {
         DynamicVars.CalculationBase.UpgradeValueBy(2m);
-        DynamicVars.ExtraDamage.UpgradeValueBy(2m);
+        DynamicVars.ExtraDamage.UpgradeValueBy(1m);
     }
 }
 
@@ -148,10 +148,10 @@ public sealed class Demolish : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
 }
 
-// 6. Chain Reaction: 1E Attack. Deal 10 [14] damage. Exhaust all Cogs in your Hand; repeat this attack once for each Cog Exhausted.
+// 6. Chain Reaction: 1E Attack. Deal 6 [8] damage. Exhaust all Cogs in your Hand; repeat this attack once for each Cog Exhausted.
 public sealed class ChainReaction : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(10m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(6m, ValueProp.Move) };
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
         HoverTipFactory.FromCardWithCardHoverTips<Cog>().Concat(new[] { HoverTipFactory.FromKeyword(CardKeyword.Exhaust) });
     public ChainReaction() : base(1, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy) { }
@@ -169,13 +169,13 @@ public sealed class ChainReaction : EngineerCardModel
             .FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
 }
 
-// 7. Gyro Slash: 0E Attack. Deal 7 [10] damage to ALL enemies. Whenever you Upgrade a card during combat, return this from Discard to Hand.
+// 7. Gyro Slash: 0E Attack. Deal 4 [6] damage to ALL enemies. Whenever you Upgrade a card during combat, return this from Discard to Hand.
 public sealed class GyroSlash : EngineerCardModel, IEngineerUpgradeListener
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(7m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(4m, ValueProp.Move) };
     public GyroSlash() : base(0, CardType.Attack, CardRarity.Rare, TargetType.AllEnemies) { }
 
     public async Task OnEngineerCardUpgradedInCombat(Player owner, CardModel upgradedCard)
@@ -192,14 +192,14 @@ public sealed class GyroSlash : EngineerCardModel, IEngineerUpgradeListener
             .TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
 }
 
-// 8. Siege Engine: 5E Attack. Deal 42 [54] damage. Costs 1 less [E] for each card Upgraded this combat.
+// 8. Siege Engine: 6E Attack. Deal 28 [36] damage. Costs 1 less [E] for each card Upgraded this combat.
 public sealed class SiegeEngine : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(42m, ValueProp.Move) };
-    public SiegeEngine() : base(5, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy) { }
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(28m, ValueProp.Move) };
+    public SiegeEngine() : base(6, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy) { }
 
     public override bool TryModifyEnergyCostInCombat(CardModel card, decimal originalCost, out decimal modifiedCost)
     {
@@ -219,7 +219,7 @@ public sealed class SiegeEngine : EngineerCardModel
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(12m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(8m);
 }
 
 // 9. Thermal Lance: 2E Attack. Deal 12 [16] damage. Next turn, your first Attack is played an additional time.
@@ -240,13 +240,13 @@ public sealed class ThermalLance : EngineerCardModel
 
 // === RARE SKILLS (8) ===
 
-// 10. Prototype Vault: 2E Skill, Retain, Exhaust. Can be Upgraded any number of times. Gain 18 [+6 per Upgrade] Block.
+// 10. Prototype Vault: 2E Skill, Retain, Exhaust. Can be Upgraded any number of times. Gain 14 [+4 per Upgrade] Block.
 public sealed class PrototypeVault : EngineerCardModel
 {
     public override int MaxUpgradeLevel => 99;
     public override bool GainsBlock => true;
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Retain, CardKeyword.Exhaust };
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new BlockVar(18m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new BlockVar(14m, ValueProp.Move) };
     public PrototypeVault() : base(2, CardType.Skill, CardRarity.Rare, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -254,14 +254,14 @@ public sealed class PrototypeVault : EngineerCardModel
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(6m);
+    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(4m);
 }
 
-// 11. Master Blueprint: 1E [0E+] Skill, Exhaust. Upgrade ALL cards in your Draw Pile, Hand, and Discard Pile for the rest of combat.
+// 11. Master Blueprint: 2E [1E+] Skill, Exhaust. Upgrade ALL cards in your Draw Pile, Hand, and Discard Pile for the rest of combat.
 public sealed class MasterBlueprint : EngineerCardModel
 {
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Exhaust };
-    public MasterBlueprint() : base(1, CardType.Skill, CardRarity.Rare, TargetType.Self) { }
+    public MasterBlueprint() : base(2, CardType.Skill, CardRarity.Rare, TargetType.Self) { }
 
     protected override Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
@@ -305,15 +305,15 @@ public sealed class ReverseEngineer : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Cards.UpgradeValueBy(1m);
 }
 
-// 13. Overdrive: 0E Skill, Exhaust. Gain [E][E] [[E][E][E]], 6 [9] Torque, and draw 2 cards. Add a Burn into your Discard Pile.
+// 13. Overdrive: 0E Skill, Exhaust. Gain [E][E], 3 [5] Torque, and draw 1 card. Add a Burn into your Discard Pile.
 public sealed class Overdrive : EngineerCardModel
 {
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Exhaust };
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new EnergyVar(2),
-        new PowerVar<TorquePower>(6m),
-        new CardsVar(2)
+        new PowerVar<TorquePower>(3m),
+        new CardsVar(1)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
@@ -337,19 +337,18 @@ public sealed class Overdrive : EngineerCardModel
 
     protected override void OnUpgrade()
     {
-        DynamicVars.Energy.UpgradeValueBy(1m);
-        DynamicVars["TorquePower"].UpgradeValueBy(3m);
+        DynamicVars["TorquePower"].UpgradeValueBy(2m);
     }
 }
 
-// 14. Clockwork Reset: 1E Skill, Exhaust. Shuffle your Discard Pile into your Draw Pile. Draw 4 [5] cards. Gain 4 [6] Torque.
+// 14. Clockwork Reset: 1E Skill, Exhaust. Shuffle your Discard Pile into your Draw Pile. Draw 3 [4] cards. Gain 3 [4] Torque.
 public sealed class ClockworkReset : EngineerCardModel
 {
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Exhaust };
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new CardsVar(4),
-        new PowerVar<TorquePower>(4m)
+        new CardsVar(3),
+        new PowerVar<TorquePower>(3m)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public ClockworkReset() : base(1, CardType.Skill, CardRarity.Rare, TargetType.Self) { }
@@ -372,11 +371,11 @@ public sealed class ClockworkReset : EngineerCardModel
     protected override void OnUpgrade()
     {
         DynamicVars.Cards.UpgradeValueBy(1m);
-        DynamicVars["TorquePower"].UpgradeValueBy(2m);
+        DynamicVars["TorquePower"].UpgradeValueBy(1m);
     }
 }
 
-// 15. Emergency Bulkhead: 0E Skill, Retain, Exhaust. Gain Block equal to 2 [3] times your Torque (does not consume Torque).
+// 15. Emergency Bulkhead: 1E [0E+] Skill, Retain, Exhaust. Gain Block equal to 2 times your Torque (does not consume Torque).
 public sealed class EmergencyBulkhead : EngineerCardModel, ITorqueExemptCard
 {
     public override bool GainsBlock => true;
@@ -388,7 +387,7 @@ public sealed class EmergencyBulkhead : EngineerCardModel, ITorqueExemptCard
         new CalculatedBlockVar(ValueProp.Unpowered).WithMultiplier((CardModel card, Creature? _) => EngineerHooks.GetTorqueAmount(card.Owner?.Creature))
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
-    public EmergencyBulkhead() : base(0, CardType.Skill, CardRarity.Rare, TargetType.Self) { }
+    public EmergencyBulkhead() : base(1, CardType.Skill, CardRarity.Rare, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
@@ -399,7 +398,7 @@ public sealed class EmergencyBulkhead : EngineerCardModel, ITorqueExemptCard
         }
     }
 
-    protected override void OnUpgrade() => DynamicVars.CalculationExtra.UpgradeValueBy(1m);
+    protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);
 }
 
 // 16. Retrofit: 1E [0E+] Skill, Exhaust. Choose a card in your Hand. It gains Replay 1 this combat.
@@ -449,11 +448,11 @@ public sealed class SupplyDrop : EngineerCardModel
 
 // === RARE POWERS (10) ===
 
-// 18. Clockwork Form: 3E Power, Ethereal (loses Ethereal on Upgrade). Whenever you play a card, Upgrade a random card in your Hand and gain 2 Torque.
+// 18. Clockwork Form: 3E Power, Ethereal (loses Ethereal on Upgrade). Whenever you play a card, Upgrade a random card in your Hand and gain 1 Torque.
 public sealed class ClockworkForm : EngineerCardModel
 {
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Ethereal };
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new PowerVar<ClockworkFormPower>(2m) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new PowerVar<ClockworkFormPower>(1m) };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public ClockworkForm() : base(3, CardType.Power, CardRarity.Rare, TargetType.Self) { }
 
@@ -466,11 +465,10 @@ public sealed class ClockworkForm : EngineerCardModel
     protected override void OnUpgrade() => RemoveKeyword(CardKeyword.Ethereal);
 }
 
-// 19. Overclock Engine: 2E Power. Whenever you Upgrade a card during combat, draw 1 card and gain 2 [3] Torque.
+// 19. Overclock Engine: 2E [1E+] Power. Whenever you Upgrade a card during combat, draw 1 card.
 public sealed class OverclockEngine : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new PowerVar<OverclockEnginePower>(2m) };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new PowerVar<OverclockEnginePower>(1m) };
     public OverclockEngine() : base(2, CardType.Power, CardRarity.Rare, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -478,7 +476,7 @@ public sealed class OverclockEngine : EngineerCardModel
         await PowerCmd.Apply<OverclockEnginePower>(choiceContext, Owner.Creature, DynamicVars["OverclockEnginePower"].BaseValue, Owner.Creature, this);
     }
 
-    protected override void OnUpgrade() => DynamicVars["OverclockEnginePower"].UpgradeValueBy(1m);
+    protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);
 }
 
 // 20. Mainspring: 2E Power. At the end of your turn, gain 2 [3] Torque for each card Retained in your Hand.
@@ -500,12 +498,12 @@ public sealed class Mainspring : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars["MainspringPower"].UpgradeValueBy(1m);
 }
 
-// 21. Iron Fortress: 2E Power. Gain 5 [7] Plating. Whenever you Upgrade a card during combat, gain 1 Plating.
+// 21. Iron Fortress: 2E Power. Gain 3 [5] Plating. Whenever you Upgrade a card during combat, gain 1 Plating.
 public sealed class IronFortress : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new PowerVar<PlatingPower>(5m),
+        new PowerVar<PlatingPower>(3m),
         new PowerVar<IronFortressPower>(1m)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<PlatingPower>() };
@@ -535,12 +533,12 @@ public sealed class ProductionSurge : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars["ProductionSurgePower"].UpgradeValueBy(1m);
 }
 
-// 23. Turbine: 2E Power. Every 5 [4] cards you play, gain [E] and draw 1 card.
+// 23. Turbine: 2E Power. Every 6 [5] cards you play, gain [E] and draw 1 card.
 public sealed class Turbine : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new CardsVar(5),
+        new CardsVar(6),
         new EnergyVar(1)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.ForEnergy(this) };
@@ -558,20 +556,20 @@ public sealed class Turbine : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Cards.UpgradeValueBy(-1m);
 }
 
-// 24. Scrapyard: 1E Power. Whenever a card is Exhausted, deal 5 [7] damage to a random enemy and gain 3 [4] Block.
+// 24. Scrapyard: 2E Power. Whenever a card is Exhausted, deal 4 [6] damage to a random enemy and gain 2 [3] Block.
 public sealed class Scrapyard : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(5m, ValueProp.Unpowered),
-        new BlockVar(3m, ValueProp.Unpowered)
+        new DamageVar(4m, ValueProp.Unpowered),
+        new BlockVar(2m, ValueProp.Unpowered)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
         HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
         HoverTipFactory.Static(StaticHoverTip.Block)
     };
-    public Scrapyard() : base(1, CardType.Power, CardRarity.Rare, TargetType.Self) { }
+    public Scrapyard() : base(2, CardType.Power, CardRarity.Rare, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {

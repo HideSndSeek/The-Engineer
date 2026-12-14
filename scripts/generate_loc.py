@@ -142,8 +142,8 @@ CARDS = {
         "备用零件", "将{Cards:diff()}张[gold]齿轮[/gold]加入你的[gold]手牌[/gold]。"
     ),
     "DRAFTING": (
-        "Drafting", "Draw {Cards:diff()} cards.\n[gold]Upgrade[/gold] a random card in your [gold]Hand[/gold].",
-        "绘图", "抽{Cards:diff()}张牌。\n随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌。"
+        "Drafting", "Draw {Cards:diff()} cards.\n[gold]Upgrade[/gold] {Upgrades:diff()} random {Upgrades:plural:card|cards} in your [gold]Hand[/gold].",
+        "绘图", "抽{Cards:diff()}张牌。\n随机[gold]升级[/gold][gold]手牌[/gold]中的{Upgrades:diff()}张牌。"
     ),
     "SAFETY_VALVE": (
         "Safety Valve", "Gain {Block:diff()} [gold]Block[/gold].\nApply {WeakPower:diff()} [gold]Weak[/gold].",
@@ -268,8 +268,8 @@ CARDS = {
         "锁压", "获得{Block:diff()}点[gold]格挡[/gold]。\n下回合获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
     ),
     "POLISH": (
-        "Polish", "[gold]Upgrade[/gold] a card in your [gold]Hand[/gold].\nDraw {Cards:diff()} {Cards:plural:card|cards}.",
-        "抛光打磨", "[gold]升级[/gold][gold]手牌[/gold]中的一张牌。\n抽{Cards:diff()}张牌。"
+        "Polish", "[gold]Upgrade[/gold] {Upgrades:diff()} {Upgrades:plural:card|cards} in your [gold]Hand[/gold].\nDraw {Cards:diff()} {Cards:plural:card|cards}.",
+        "抛光打磨", "[gold]升级[/gold][gold]手牌[/gold]中的{Upgrades:diff()}张牌。\n抽{Cards:diff()}张牌。"
     ),
     "SHOCK_ABSORBER": (
         "Shock Absorber", "Gain {Block:diff()} [gold]Block[/gold].\nGain {PlatingPower:diff()} [gold]Plating[/gold].",
@@ -383,7 +383,7 @@ CARDS = {
         "Choose a card to copy and Upgrade.", "选择一张牌复制并升级。"
     ),
     "OVERDRIVE": (
-        "Overdrive", "Gain {Energy:energyIcons()} and {TorquePower:diff()} [gold]Torque[/gold].\nDraw {Cards:diff()} cards.\nAdd a [gold]Burn[/gold] into your [gold]Discard Pile[/gold].",
+        "Overdrive", "Gain {Energy:energyIcons()} and {TorquePower:diff()} [gold]Torque[/gold].\nDraw {Cards:diff()} {Cards:plural:card|cards}.\nAdd a [gold]Burn[/gold] into your [gold]Discard Pile[/gold].",
         "超载运转", "获得{Energy:energyIcons()}和{TorquePower:diff()}层[gold]扭矩[/gold]。\n抽{Cards:diff()}张牌。\n将一张[gold]灼伤[/gold]加入你的[gold]弃牌堆[/gold]。"
     ),
     "CLOCKWORK_RESET": (
@@ -410,8 +410,8 @@ CARDS = {
         "发条形态", "每当你打出一张牌，随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌并获得{ClockworkFormPower:diff()}层[gold]扭矩[/gold]。"
     ),
     "OVERCLOCK_ENGINE": (
-        "Overclock Engine", "Whenever you [gold]Upgrade[/gold] a card during combat, draw 1 card and gain {OverclockEnginePower:diff()} [gold]Torque[/gold].",
-        "超频引擎", "每当你在战斗中[gold]升级[/gold]一张牌，抽1张牌并获得{OverclockEnginePower:diff()}层[gold]扭矩[/gold]。"
+        "Overclock Engine", "Whenever you [gold]Upgrade[/gold] a card during combat, draw {OverclockEnginePower:diff()} {OverclockEnginePower:plural:card|cards}.",
+        "超频引擎", "每当你在战斗中[gold]升级[/gold]一张牌，抽{OverclockEnginePower:diff()}张牌。"
     ),
     "MAINSPRING": (
         "Mainspring", "At the end of your turn, gain {MainspringPower:diff()} [gold]Torque[/gold] for each card [gold]Retained[/gold] in your [gold]Hand[/gold].",
@@ -490,10 +490,10 @@ RELICS = {
     ),
     "PRESSURE_VALVE": (
         "Pressure Valve",
-        "The first time you spend [gold]Torque[/gold] each turn, gain {Energy:energyIcons()}.",
+        "Every [blue]3[/blue] times you spend [gold]Torque[/gold], gain {Energy:energyIcons()}.",
         "Never waste a good hiss of steam when you can route it straight back to the boiler.",
         "泄压阀",
-        "每回合首次消耗[gold]扭矩[/gold]时，获得{Energy:energyIcons()}。",
+        "每消耗[blue]3[/blue]次[gold]扭矩[/gold]，获得{Energy:energyIcons()}。",
         "既然能导回主锅炉，就绝不浪费哪怕一丝蒸汽。"
     ),
     "ANVIL_STAMP": (
@@ -506,10 +506,10 @@ RELICS = {
     ),
     "CLOCKWORK_ESCAPEMENT": (
         "Clockwork Escapement",
-        "Every [blue]4[/blue] cards you play, gain [blue]{TorquePower}[/blue] [gold]Torque[/gold] and draw [blue]{Cards}[/blue] card.",
+        "Every [blue]5[/blue] cards you play, gain [blue]{TorquePower}[/blue] [gold]Torque[/gold] and draw [blue]{Cards}[/blue] card.",
         "Tick. Tock. Tick. Smash. Precision timing is its own kind of violence.",
         "擒纵轮",
-        "每打出[blue]4[/blue]张牌，获得[blue]{TorquePower}[/blue]层[gold]扭矩[/gold]并抽[blue]{Cards}[/blue]张牌。",
+        "每打出[blue]5[/blue]张牌，获得[blue]{TorquePower}[/blue]层[gold]扭矩[/gold]并抽[blue]{Cards}[/blue]张牌。",
         "滴答、滴答、咔嚓——精准的节拍本身就是一种暴力。"
     ),
     "SALVAGE_MAGNET": (
@@ -623,10 +623,10 @@ POWERS = {
         "每当你打出一张牌，随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌并获得[blue]{Amount}[/blue]层[gold]扭矩[/gold]。"
     ),
     "OVERCLOCK_ENGINE_POWER": (
-        "Overclock Engine", "Whenever you Upgrade a card during combat, draw 1 card and gain Torque.",
-        "Whenever you [gold]Upgrade[/gold] a card during combat, draw [blue]1[/blue] card and gain [blue]{Amount}[/blue] [gold]Torque[/gold].",
-        "超频引擎", "每当你在战斗中升级一张牌，抽1张牌并获得扭矩。",
-        "每当你在战斗中[gold]升级[/gold]一张牌，抽[blue]1[/blue]张牌并获得[blue]{Amount}[/blue]层[gold]扭矩[/gold]。"
+        "Overclock Engine", "Whenever you Upgrade a card during combat, draw cards.",
+        "Whenever you [gold]Upgrade[/gold] a card during combat, draw [blue]{Amount}[/blue] {Amount:plural:card|cards}.",
+        "超频引擎", "每当你在战斗中升级一张牌，抽牌。",
+        "每当你在战斗中[gold]升级[/gold]一张牌，抽[blue]{Amount}[/blue]张牌。"
     ),
     "MAINSPRING_POWER": (
         "Mainspring", "At the end of your turn, gain Torque for each card Retained.",

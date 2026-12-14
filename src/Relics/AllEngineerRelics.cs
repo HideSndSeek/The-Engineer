@@ -18,14 +18,14 @@ using TheEngineer.Powers;
 
 namespace TheEngineer.Relics;
 
-// 1. Starter Relic: At the start of each combat, Upgrade a random card in your Hand and gain 3 Torque.
+// 1. Starter Relic: At the start of each combat, Upgrade a random card in your Hand and gain 2 Torque.
 public sealed class PocketWrench : EngineerRelicModel
 {
     public override RelicRarity Rarity => RelicRarity.Starter;
 
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new PowerVar<TorquePower>(3m)
+        new PowerVar<TorquePower>(2m)
     };
 
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
@@ -43,14 +43,14 @@ public sealed class PocketWrench : EngineerRelicModel
 }
 
 // 2. Ancient Upgraded Starter Relic (Touch of Orobas):
-// At the start of each combat, Upgrade ALL cards in your Hand and gain 5 Torque. At the start of your turn, gain 2 Torque.
+// At the start of each combat, Upgrade ALL cards in your Hand and gain 3 Torque. At the start of your turn, gain 2 Torque.
 public sealed class MasterworkWrench : EngineerRelicModel
 {
     public override RelicRarity Rarity => RelicRarity.Ancient;
 
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new PowerVar<TorquePower>(5m),
+        new PowerVar<TorquePower>(3m),
         new DynamicVar("TurnTorque", 2m)
     };
 
@@ -96,14 +96,14 @@ public sealed class GreaseCan : EngineerRelicModel
     }
 }
 
-// 4. Uncommon Relic #1: At the start of your turn, if you have no Torque, gain 3 Torque.
+// 4. Uncommon Relic #1: At the start of your turn, if you have no Torque, gain 2 Torque.
 public sealed class TensionSpring : EngineerRelicModel
 {
     public override RelicRarity Rarity => RelicRarity.Uncommon;
 
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new PowerVar<TorquePower>(3m)
+        new PowerVar<TorquePower>(2m)
     };
 
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
@@ -142,12 +142,17 @@ public sealed class BlueprintTube : EngineerRelicModel
     }
 }
 
-// 6. Rare Relic #1: The first time you spend Torque each turn, gain [E].
+// 6. Rare Relic #1: Every 3 times you spend Torque, gain [E].
 public sealed class PressureValve : EngineerRelicModel, IEngineerTorqueSpentListener
 {
-    private int _lastTurnTriggered = -1;
+    private const int Threshold = 3;
+    private int _counter;
 
     public override RelicRarity Rarity => RelicRarity.Rare;
+
+    public override bool ShowCounter => true;
+
+    public override int DisplayAmount => _counter;
 
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
@@ -162,29 +167,33 @@ public sealed class PressureValve : EngineerRelicModel, IEngineerTorqueSpentList
 
     public override Task BeforeCombatStart()
     {
-        _lastTurnTriggered = -1;
+        _counter = 0;
+        InvokeDisplayAmountChanged();
         return Task.CompletedTask;
     }
 
     public async Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent)
     {
         if (owner != Owner || Owner.Creature.CombatState == null) return;
-        int round = Owner.Creature.CombatState.RoundNumber;
-        if (_lastTurnTriggered == round) return;
-        _lastTurnTriggered = round;
-        Flash();
-        await PlayerCmd.GainEnergy(DynamicVars.Energy.IntValue, Owner);
+        _counter++;
+        if (_counter >= Threshold)
+        {
+            _counter = 0;
+            Flash();
+            await PlayerCmd.GainEnergy(DynamicVars.Energy.IntValue, Owner);
+        }
+        InvokeDisplayAmountChanged();
     }
 }
 
-// 7. Rare Relic #2: Whenever you Upgrade a card during combat, deal 5 damage to ALL enemies.
+// 7. Rare Relic #2: Whenever you Upgrade a card during combat, deal 3 damage to ALL enemies.
 public sealed class AnvilStamp : EngineerRelicModel, IEngineerUpgradeListener
 {
     public override RelicRarity Rarity => RelicRarity.Rare;
 
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(5m, ValueProp.Unpowered)
+        new DamageVar(3m, ValueProp.Unpowered)
     };
 
     public async Task OnEngineerCardUpgradedInCombat(Player owner, CardModel upgradedCard)
@@ -196,10 +205,10 @@ public sealed class AnvilStamp : EngineerRelicModel, IEngineerUpgradeListener
     }
 }
 
-// 8. Rare Relic #3: Every 4 cards you play, gain 3 Torque and draw 1 card.
+// 8. Rare Relic #3: Every 5 cards you play, gain 2 Torque and draw 1 card.
 public sealed class ClockworkEscapement : EngineerRelicModel
 {
-    private const int Threshold = 4;
+    private const int Threshold = 5;
     private int _counter;
 
     public override RelicRarity Rarity => RelicRarity.Rare;
@@ -210,7 +219,7 @@ public sealed class ClockworkEscapement : EngineerRelicModel
 
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new PowerVar<TorquePower>(3m),
+        new PowerVar<TorquePower>(2m),
         new CardsVar(1)
     };
 

@@ -18,13 +18,13 @@ using TheEngineer.Powers;
 
 namespace TheEngineer.Cards.Uncommon;
 
-// 1. Prototype Drill: 1E Attack. Can be Upgraded any number of times. Deal 3 [+1 per Upgrade] damage 3 times.
+// 1. Prototype Drill: 1E Attack. Can be Upgraded any number of times. Deal 2 [+1 per Upgrade] damage 3 times.
 public sealed class PrototypeDrill : EngineerCardModel
 {
     public override int MaxUpgradeLevel => 99;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(3m, ValueProp.Move),
+        new DamageVar(2m, ValueProp.Move),
         new HitCountVar(3)
     };
     public PrototypeDrill() : base(1, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy) { }
@@ -39,14 +39,14 @@ public sealed class PrototypeDrill : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(1m);
 }
 
-// 2. Steam Vent: 1E Attack. Deal 7 [9] damage to ALL enemies. If this consumed Torque, apply 2 [3] Weak to ALL enemies.
+// 2. Steam Vent: 1E Attack. Deal 7 [10] damage to ALL enemies. If this consumed Torque, apply 1 [2] Weak to ALL enemies.
 public sealed class SteamVent : EngineerCardModel
 {
     protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(7m, ValueProp.Move),
-        new PowerVar<WeakPower>(2m)
+        new PowerVar<WeakPower>(1m)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
@@ -68,17 +68,17 @@ public sealed class SteamVent : EngineerCardModel
 
     protected override void OnUpgrade()
     {
-        DynamicVars.Damage.UpgradeValueBy(2m);
+        DynamicVars.Damage.UpgradeValueBy(3m);
         DynamicVars.Weak.UpgradeValueBy(1m);
     }
 }
 
-// 3. Jackhammer: 2E Attack. Deal 5 [7] damage 3 times.
+// 3. Jackhammer: 2E Attack. Deal 4 [6] damage 3 times.
 public sealed class Jackhammer : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(5m, ValueProp.Move),
+        new DamageVar(4m, ValueProp.Move),
         new HitCountVar(3)
     };
     public Jackhammer() : base(2, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy) { }
@@ -93,13 +93,13 @@ public sealed class Jackhammer : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
 }
 
-// 4. Precision Cut: 1E Attack. Deal 9 [12] damage. If you played an Upgraded card this turn, gain [E] and draw 1 card.
+// 4. Precision Cut: 1E Attack. Deal 6 [9] damage. If you played an Upgraded card this turn, gain [E] and draw 1 card.
 public sealed class PrecisionCut : EngineerCardModel
 {
     protected override bool ShouldGlowGoldInternal => EngineerHooks.HasPlayedUpgradedCardThisTurn(CombatState, Owner);
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(9m, ValueProp.Move),
+        new DamageVar(6m, ValueProp.Move),
         new EnergyVar(1),
         new CardsVar(1)
     };
@@ -121,14 +121,14 @@ public sealed class PrecisionCut : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
 }
 
-// 5. Counterweight: 2E Attack. Gain 10 [13] Block. Deal 10 [13] damage.
+// 5. Counterweight: 2E Attack. Gain 8 [11] Block. Deal 8 [11] damage.
 public sealed class Counterweight : EngineerCardModel
 {
     public override bool GainsBlock => true;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new BlockVar(10m, ValueProp.Move),
-        new DamageVar(10m, ValueProp.Move)
+        new BlockVar(8m, ValueProp.Move),
+        new DamageVar(8m, ValueProp.Move)
     };
     public Counterweight() : base(2, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy) { }
 
@@ -146,12 +146,12 @@ public sealed class Counterweight : EngineerCardModel
     }
 }
 
-// 6. Scrap Cannon: 1E Attack. Deal 6 [8] damage + 2 [3] for each card in your Exhaust Pile.
+// 6. Scrap Cannon: 1E Attack. Deal 5 [7] damage + 2 [3] for each card in your Exhaust Pile.
 public sealed class ScrapCannon : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new CalculationBaseVar(6m),
+        new CalculationBaseVar(5m),
         new ExtraDamageVar(2m),
         new CalculatedDamageVar(ValueProp.Move).WithMultiplier((CardModel card, Creature? _) => PileType.Exhaust.GetPile(card.Owner).Cards.Count)
     };
@@ -171,7 +171,7 @@ public sealed class ScrapCannon : EngineerCardModel
     }
 }
 
-// 7. Discharge: 0E Attack. Deal 5 [8] damage. Torque affects this card 2 [3] times.
+// 7. Discharge: 1E Attack. Deal 5 [8] damage. Torque affects this card 2 [3] times.
 public sealed class Discharge : EngineerCardModel, ITorqueMultiplier
 {
     public int TorqueMultiplier => DynamicVars["Multiplier"].IntValue;
@@ -182,7 +182,7 @@ public sealed class Discharge : EngineerCardModel, ITorqueMultiplier
         new DynamicVar("Multiplier", 2m)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
-    public Discharge() : base(0, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy) { }
+    public Discharge() : base(1, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
@@ -197,10 +197,10 @@ public sealed class Discharge : EngineerCardModel, ITorqueMultiplier
     }
 }
 
-// 8. Overpressure: 2E Attack. Deal 12 [16] damage to ALL enemies. Costs 1 less [E] for each Upgraded card in your Hand.
+// 8. Overpressure: 2E Attack. Deal 10 [14] damage to ALL enemies. Costs 1 less [E] for each Upgraded card in your Hand.
 public sealed class Overpressure : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(12m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(10m, ValueProp.Move) };
     public Overpressure() : base(2, CardType.Attack, CardRarity.Uncommon, TargetType.AllEnemies) { }
 
     public override bool TryModifyEnergyCostInCombat(CardModel card, decimal originalCost, out decimal modifiedCost)
@@ -223,12 +223,12 @@ public sealed class Overpressure : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
 }
 
-// 9. Prototype Mortar: 2E Attack, Retain. Can be Upgraded any number of times. Deal 11 [+4 per Upgrade] damage to ALL enemies.
+// 9. Prototype Mortar: 2E Attack, Retain. Can be Upgraded any number of times. Deal 9 [+3 per Upgrade] damage to ALL enemies.
 public sealed class PrototypeMortar : EngineerCardModel
 {
     public override int MaxUpgradeLevel => 99;
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Retain };
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(11m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(9m, ValueProp.Move) };
     public PrototypeMortar() : base(2, CardType.Attack, CardRarity.Uncommon, TargetType.AllEnemies) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -236,14 +236,14 @@ public sealed class PrototypeMortar : EngineerCardModel
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
 }
 
-// 10. Rivet Gun: X-cost Attack. Deal 6 [8] damage X times. Add X Cogs into your Hand.
+// 10. Rivet Gun: X-cost Attack. Deal 5 [7] damage X times. Add X Cogs into your Hand.
 public sealed class RivetGun : EngineerCardModel
 {
     protected override bool HasEnergyCostX => true;
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(6m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(5m, ValueProp.Move) };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>();
     public RivetGun() : base(0, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy) { }
 
@@ -262,10 +262,10 @@ public sealed class RivetGun : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
 }
 
-// 11. Rebound Wrench: 2E Attack. Deal 12 [16] damage. Put a card from your Discard Pile into your Hand and Upgrade it.
+// 11. Rebound Wrench: 2E Attack. Deal 10 [14] damage. Put a card from your Discard Pile into your Hand and Upgrade it.
 public sealed class ReboundWrench : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(12m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(10m, ValueProp.Move) };
     public ReboundWrench() : base(2, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -291,12 +291,12 @@ public sealed class ReboundWrench : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
 }
 
-// 12. Chain Saw: 1E Attack. Deal 4 [6] damage. Hits an additional time for each Cog in your Exhaust Pile.
+// 12. Chain Saw: 1E Attack. Deal 3 [4] damage. Hits an additional time for each Cog in your Exhaust Pile.
 public sealed class ChainSaw : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(4m, ValueProp.Move),
+        new DamageVar(3m, ValueProp.Move),
         new CalculationBaseVar(1m),
         new CalculationExtraVar(1m),
         new CalculatedHitCountVar("CalculatedHits").WithMultiplier((CardModel card, Creature? _) => EngineerHooks.GetCogsInExhaustPile(card.Owner))
@@ -312,5 +312,5 @@ public sealed class ChainSaw : EngineerCardModel
             .FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(1m);
 }

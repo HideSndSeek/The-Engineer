@@ -53,7 +53,7 @@ public sealed class Rivet : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(7m, ValueProp.Move),
+        new DamageVar(6m, ValueProp.Move),
         new CardsVar(1)
     };
 
@@ -72,12 +72,12 @@ public sealed class Rivet : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
 }
 
-// Basic Skill #2: Upgrade a card in your Hand. Gain 3 Torque. (Upgrades to 0 Energy!)
+// Basic Skill #2: Upgrade a card in your Hand. Gain 2 Torque. (Upgrades to 0 Energy!)
 public sealed class Calibrate : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new PowerVar<TorquePower>(3m)
+        new PowerVar<TorquePower>(2m)
     };
 
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
@@ -99,7 +99,7 @@ public sealed class Calibrate : EngineerCardModel
 
 // === SIGNATURE TOKEN (1) ===
 
-// Cog: 0E Retain, Exhaust. Gain 2 [4] Torque.
+// Cog: 0E Retain, Exhaust. Gain 2 [3] Torque.
 public sealed class Cog : EngineerCardModel
 {
     public override string CustomPortraitPath => "res://images/packed/card_portraits/engineer/cog.png";
@@ -124,17 +124,17 @@ public sealed class Cog : EngineerCardModel
         await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
     }
 
-    protected override void OnUpgrade() => DynamicVars["TorquePower"].UpgradeValueBy(2m);
+    protected override void OnUpgrade() => DynamicVars["TorquePower"].UpgradeValueBy(1m);
 }
 
 // === ANCIENT CARDS (2) ===
 
-// Ancient #1 (Archaic Tooth transcendence of Rivet): Deal 18 [24] damage. Add 2 [3] Upgraded Cogs into your Hand.
+// Ancient #1 (Archaic Tooth transcendence of Rivet): Deal 15 [20] damage. Add 2 Upgraded Cogs into your Hand.
 public sealed class TitanRivet : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(18m, ValueProp.Move),
+        new DamageVar(15m, ValueProp.Move),
         new CardsVar(2)
     };
 
@@ -152,8 +152,7 @@ public sealed class TitanRivet : EngineerCardModel
 
     protected override void OnUpgrade()
     {
-        DynamicVars.Damage.UpgradeValueBy(6m);
-        DynamicVars.Cards.UpgradeValueBy(1m);
+        DynamicVars.Damage.UpgradeValueBy(5m);
     }
 }
 

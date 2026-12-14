@@ -12,7 +12,7 @@ using TheEngineer.Powers;
 
 namespace TheEngineer.Potions;
 
-// 1. Common Potion: Gain 8 Torque.
+// 1. Common Potion: Gain 6 Torque.
 public sealed class TorqueOil : EngineerPotionModel
 {
     public override PotionRarity Rarity => PotionRarity.Common;
@@ -21,7 +21,7 @@ public sealed class TorqueOil : EngineerPotionModel
 
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new PowerVar<TorquePower>(8m)
+        new PowerVar<TorquePower>(6m)
     };
 
     public override IEnumerable<IHoverTip> ExtraHoverTips => new[]
@@ -53,7 +53,7 @@ public sealed class TinkersFlask : EngineerPotionModel
     }
 }
 
-// 3. Rare Potion: Add 4 Upgraded Cogs into your Hand.
+// 3. Rare Potion: Add 3 Upgraded Cogs into your Hand.
 public sealed class LiquidBrass : EngineerPotionModel
 {
     public override PotionRarity Rarity => PotionRarity.Rare;
@@ -62,7 +62,7 @@ public sealed class LiquidBrass : EngineerPotionModel
 
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new CardsVar(4)
+        new CardsVar(3)
     };
 
     public override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>(upgrade: true);

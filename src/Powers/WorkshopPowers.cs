@@ -256,20 +256,21 @@ public sealed class ClockworkFormPower : EngineerPowerModel
     }
 }
 
-// Overclock Engine: Whenever you Upgrade a card during combat, draw 1 card and gain X Torque.
+// Overclock Engine: Whenever you Upgrade a card during combat, draw X card(s).
 public sealed class OverclockEnginePower : EngineerPowerModel, IEngineerUpgradeListener
 {
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
 
     public async Task OnEngineerCardUpgradedInCombat(Player owner, CardModel upgradedCard)
     {
         if (owner != Owner.Player) return;
         Flash();
         var ctx = new ThrowingPlayerChoiceContext();
-        await CardPileCmd.Draw(ctx, owner);
-        await EngineerHooks.GainTorque(ctx, Owner, Amount, Owner, null);
+        for (int i = 0; i < Amount; i++)
+        {
+            await CardPileCmd.Draw(ctx, owner);
+        }
     }
 }
 
@@ -326,13 +327,13 @@ public sealed class ProductionSurgePower : EngineerPowerModel
     }
 }
 
-// Turbine: Every X (5 base / 4 upgraded, tracked via threshold) cards you play, gain [E] and draw 1 card.
+// Turbine: Every X (6 base / 5 upgraded, tracked via threshold) cards you play, gain [E] and draw 1 card.
 public sealed class TurbinePower : EngineerPowerModel
 {
     private class Data { public int counter; }
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
-    public int Threshold { get; set; } = 5;
+    public int Threshold { get; set; } = 6;
     public override int DisplayAmount => Math.Max(1, Threshold - GetInternalData<Data>().counter % Threshold);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.ForEnergy(this) };
     protected override object InitInternalData() => new Data();
@@ -361,7 +362,7 @@ public sealed class ScrapyardPower : EngineerPowerModel
 {
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
-    public int BlockAmount { get; set; } = 3;
+    public int BlockAmount { get; set; } = 2;
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.Static(StaticHoverTip.Block) };
 
     public override async Task AfterCardExhausted(PlayerChoiceContext choiceContext, CardModel card, bool causedByEthereal)
