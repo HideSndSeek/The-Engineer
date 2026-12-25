@@ -9,7 +9,9 @@ Steps:
 3. Packs a spec-compliant Godot 4.5.1 PCK v3 binary (magic GDPC, ver 3, Godot 4.5.1, flags 2, dir at end).
 """
 import hashlib
+import io
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -28,10 +30,85 @@ GODOT_BIN = (
 def align(n, a=16):
     return (n + a - 1) & ~(a - 1)
 
+def sync_ctex_python_fallback():
+    """
+    Pure-Python Godot 4.5.1 GST2 (.ctex) updater used when Godot CLI is not installed.
+    Re-encodes any modified PNG whose .png.import points to .godot/imported/*.ctex
+    as a byte-spec-compliant GST2 v1 lossless-WebP RGBA8 texture (data_format=2, fmt=5).
+    """
+    from PIL import Image
+
+    imported_dir = os.path.join(GODOT_PROJ, ".godot", "imported")
+    if not os.path.isdir(imported_dir):
+        print("ERROR: .godot/imported directory missing and Godot binary not found!", file=sys.stderr)
+        sys.exit(1)
+
+    updated = 0
+    for dirpath, dirnames, filenames in os.walk(GODOT_PROJ):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        for fn in sorted(filenames):
+            if not fn.endswith(".png.import"):
+                continue
+            imp_path = os.path.join(dirpath, fn)
+            png_path = imp_path[:-7]  # strip ".import"
+            if not os.path.exists(png_path):
+                continue
+
+            txt = open(imp_path, "r", encoding="utf-8").read()
+            m = re.search(r'^path="res://\.godot/imported/([^"]+\.ctex)"', txt, re.M)
+            if not m:
+                continue
+            ctex_name = m.group(1)
+            ctex_path = os.path.join(imported_dir, ctex_name)
+            md5_path = ctex_path[:-5] + ".md5"
+
+            src_md5 = hashlib.md5(open(png_path, "rb").read()).hexdigest()
+            existing_src_md5 = None
+            if os.path.exists(md5_path):
+                mm = re.search(r'source_md5="([0-9a-fA-F]+)"', open(md5_path, "r", encoding="utf-8").read())
+                if mm:
+                    existing_src_md5 = mm.group(1)
+
+            if os.path.exists(ctex_path) and existing_src_md5 == src_md5:
+                continue
+
+            # Preserve existing GST2 flags & mipmap_limit if available (default 0x0d000000, 0xFFFFFFFF)
+            flags = 0x0D000000
+            miplim = 0xFFFFFFFF
+            if os.path.exists(ctex_path) and os.path.getsize(ctex_path) >= 56:
+                hdr = open(ctex_path, "rb").read(56)
+                if hdr[:4] == b"GST2":
+                    _, _, _, flags, miplim = struct.unpack("<IIIII", hdr[4:24])
+
+            im = Image.open(png_path).convert("RGBA")
+            w, h = im.size
+            buf = io.BytesIO()
+            im.save(buf, format="WEBP", lossless=True, quality=90)
+            webp_bytes = buf.getvalue()
+
+            ctex_hdr = bytearray()
+            ctex_hdr.extend(b"GST2")
+            ctex_hdr.extend(struct.pack("<IIIIIIIII", 1, w, h, flags, miplim, 0, 0, 0, 2))
+            ctex_hdr.extend(struct.pack("<HHIII", w, h, 0, 5, len(webp_bytes)))
+            assert len(ctex_hdr) == 56
+            ctex_blob = bytes(ctex_hdr) + webp_bytes
+            with open(ctex_path, "wb") as f:
+                f.write(ctex_blob)
+
+            dest_md5 = hashlib.md5(ctex_blob).hexdigest()
+            with open(md5_path, "w", encoding="utf-8") as f:
+                f.write(f'source_md5="{src_md5}"\ndest_md5="{dest_md5}"\n')
+            updated += 1
+            print(f"  [CTEX] Updated {ctex_name} ({w}x{h} RGBA8 lossless WebP, {len(ctex_blob):,} B)")
+
+    print(f"[PCK] Python GST2 fallback synced {updated} modified texture(s).")
+
+
 def run_godot_import():
     if not os.path.exists(GODOT_BIN):
-        print(f"ERROR: Godot binary not found at {GODOT_BIN}", file=sys.stderr)
-        sys.exit(1)
+        print(f"[PCK] Godot binary not found at {GODOT_BIN}; using pure-Python GST2 .ctex updater...")
+        sync_ctex_python_fallback()
+        return
     print("[PCK] Running Godot 4.5.1 --headless --import ...")
     cmd = [GODOT_BIN, "--headless", "--path", GODOT_PROJ, "--import"]
     res = subprocess.run(cmd, capture_output=True, text=True)
