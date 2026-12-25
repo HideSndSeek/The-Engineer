@@ -1,14 +1,30 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Texture2D" path="res://images/characters/engineer/engineer_combat.png" id="1_tex"]
-[ext_resource type="Script" path="res://src/Core/Nodes/RestSite/NRestSiteCharacter.cs" id="2_script"]
-[ext_resource type="PackedScene" path="res://scenes/ui/selection_reticle.tscn" id="3_reticle"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/engineer_combat_blink.png" id="2_blink"]
+[ext_resource type="Shader" path="res://shaders/engineer_combat_live.gdshader" id="3_shader"]
+[ext_resource type="Script" path="res://src/Core/Nodes/RestSite/NRestSiteCharacter.cs" id="4_script"]
+[ext_resource type="PackedScene" path="res://scenes/ui/selection_reticle.tscn" id="5_reticle"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_rest"]
+resource_local_to_scene = true
+shader = ExtResource("3_shader")
+shader_parameter/blink_tex = ExtResource("2_blink")
+shader_parameter/blink = 0.0
+shader_parameter/ear_twitch_l = 0.0
+shader_parameter/ear_twitch_r = 0.0
+shader_parameter/torque_glow = 0.12
+shader_parameter/flash_amount = 0.0
+shader_parameter/flash_color = Color(1, 0.86, 0.95, 1)
+shader_parameter/campfire_glow = 0.88
+shader_parameter/motion_boost = 0.85
 
 [node name="EngineerRestSite" type="Node2D"]
 position = Vector2(0, 36)
-script = ExtResource("2_script")
+script = ExtResource("4_script")
 
 [node name="Visuals" type="Sprite2D" parent="."]
+material = SubResource("ShaderMat_rest")
 position = Vector2(0, -185)
 scale = Vector2(0.78, 0.78)
 texture = ExtResource("1_tex")
@@ -17,7 +33,7 @@ texture = ExtResource("1_tex")
 layout_mode = 3
 anchors_preset = 0
 
-[node name="SelectionReticle" parent="ControlRoot" instance=ExtResource("3_reticle")]
+[node name="SelectionReticle" parent="ControlRoot" instance=ExtResource("5_reticle")]
 unique_name_in_owner = true
 offset_left = -153.0
 offset_top = -350.0

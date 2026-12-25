@@ -1,12 +1,37 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Texture2D" path="res://images/characters/engineer/engineer_select_bg.png" id="1_bg"]
-[ext_resource type="Texture2D" path="res://images/vfx/vfx_ghostly_power_up/sparkle.png" id="2_spark"]
-[ext_resource type="CanvasItemMaterial" path="res://themes/canvas_item_material_additive_shared.tres" id="3_add"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/engineer_select_blink.png" id="2_blink"]
+[ext_resource type="Shader" path="res://shaders/engineer_select_live.gdshader" id="3_shader"]
+[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_holo_gear_ring.png" id="4_gear_big"]
+[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_holo_gear_small.png" id="5_gear_small"]
+[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_star_flare.png" id="6_star_flare"]
+[ext_resource type="Texture2D" path="res://images/vfx/vfx_ghostly_power_up/sparkle.png" id="7_spark"]
+[ext_resource type="Texture2D" path="res://images/vfx/characters/regent_sparkle.png" id="8_star"]
+[ext_resource type="Texture2D" path="res://images/vfx/dot.png" id="9_dot"]
+[ext_resource type="CanvasItemMaterial" path="res://themes/canvas_item_material_additive_shared.tres" id="10_add"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_live"]
+resource_local_to_scene = true
+shader = ExtResource("3_shader")
+shader_parameter/blink_tex = ExtResource("2_blink")
+shader_parameter/blink = 0.0
+shader_parameter/ear_twitch_l = 0.0
+shader_parameter/ear_twitch_r = 0.0
+shader_parameter/hover_glow = 0.0
+shader_parameter/reveal_flash = 0.0
 
 [sub_resource type="Gradient" id="Grad_ember"]
-offsets = PackedFloat32Array(0, 0.25, 0.72, 1)
-colors = PackedColorArray(0.92, 0.56, 0.88, 0, 0.96, 0.68, 0.94, 0.8, 0.72, 0.48, 0.95, 0.55, 0.98, 0.84, 0.52, 0)
+offsets = PackedFloat32Array(0, 0.22, 0.68, 1)
+colors = PackedColorArray(0.92, 0.56, 0.94, 0, 1.0, 0.72, 0.94, 0.85, 0.82, 0.54, 0.98, 0.58, 1.0, 0.86, 0.54, 0)
+
+[sub_resource type="Gradient" id="Grad_star"]
+offsets = PackedFloat32Array(0, 0.28, 0.72, 1)
+colors = PackedColorArray(1.0, 0.86, 0.62, 0, 1.0, 0.94, 0.78, 0.92, 0.96, 0.68, 0.96, 0.65, 0.85, 0.55, 0.98, 0)
+
+[sub_resource type="Gradient" id="Grad_motes"]
+offsets = PackedFloat32Array(0, 0.35, 0.75, 1)
+colors = PackedColorArray(0.68, 0.38, 0.92, 0, 0.86, 0.52, 0.96, 0.26, 0.98, 0.68, 0.88, 0.20, 0.98, 0.84, 0.56, 0)
 
 [node name="EngineerCharacterSelectBg" type="Control"]
 layout_mode = 3
@@ -23,34 +48,153 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.04, 0.08, 0.09, 1)
+color = Color(0.055, 0.032, 0.098, 1)
 
-[node name="Backdrop" type="TextureRect" parent="."]
+[node name="LiveStage" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
+
+[node name="Backdrop" type="TextureRect" parent="LiveStage"]
+material = SubResource("ShaderMat_live")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -36.0
+offset_top = -24.0
+offset_right = 36.0
+offset_bottom = 24.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 texture = ExtResource("1_bg")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="ForgeSparks" type="CPUParticles2D" parent="."]
-material = ExtResource("3_add")
-position = Vector2(1280, 920)
-amount = 90
-texture = ExtResource("2_spark")
-lifetime = 4.5
-preprocess = 4.5
+[node name="HoloFxLayer" type="Node2D" parent="LiveStage"]
+
+[node name="CornerGearTopRight" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
+modulate = Color(0.95, 0.72, 0.98, 0.16)
+material = ExtResource("10_add")
+position = Vector2(1718, 114)
+scale = Vector2(0.88, 0.88)
+texture = ExtResource("4_gear_big")
+
+[node name="CornerGearBottomRight" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
+modulate = Color(1.0, 0.82, 0.58, 0.18)
+material = ExtResource("10_add")
+position = Vector2(1815, 1020)
+scale = Vector2(0.82, 0.82)
+texture = ExtResource("4_gear_big")
+
+[node name="FloatingGearHalo" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
+modulate = Color(1.0, 0.68, 0.96, 0.44)
+material = ExtResource("10_add")
+position = Vector2(1075, 265)
+scale = Vector2(0.68, 0.68)
+texture = ExtResource("5_gear_small")
+
+[node name="GauntletHoloOuter" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
+modulate = Color(0.88, 0.58, 1.0, 0.42)
+material = ExtResource("10_add")
+position = Vector2(1590, 488)
+scale = Vector2(0.38, 0.29)
+texture = ExtResource("4_gear_big")
+
+[node name="GauntletHoloInner" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
+modulate = Color(1.0, 0.84, 0.62, 0.50)
+material = ExtResource("10_add")
+position = Vector2(1590, 488)
+scale = Vector2(0.42, 0.32)
+texture = ExtResource("5_gear_small")
+
+[node name="WrenchStarFlare" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
+modulate = Color(1.0, 0.88, 0.96, 0.86)
+material = ExtResource("10_add")
+position = Vector2(1699, 190)
+scale = Vector2(0.76, 0.76)
+texture = ExtResource("6_star_flare")
+
+[node name="HoverBurst" type="CPUParticles2D" parent="LiveStage/HoloFxLayer"]
+material = ExtResource("10_add")
+position = Vector2(1699, 190)
+emitting = false
+amount = 24
+one_shot = true
+explosiveness = 0.88
+lifetime = 0.85
+texture = ExtResource("8_star")
+spread = 180.0
+gravity = Vector2(0, -18)
+initial_velocity_min = 65.0
+initial_velocity_max = 185.0
+angular_velocity_min = -120.0
+angular_velocity_max = 120.0
+damping_min = 65.0
+damping_max = 110.0
+scale_amount_min = 0.08
+scale_amount_max = 0.24
+color_ramp = SubResource("Grad_star")
+
+[node name="NebulaMotes" type="CPUParticles2D" parent="."]
+material = ExtResource("10_add")
+position = Vector2(1260, 560)
+amount = 34
+texture = ExtResource("9_dot")
+lifetime = 8.5
+preprocess = 6.0
 local_coords = true
 emission_shape = 3
-emission_rect_extents = Vector2(1200, 320)
-direction = Vector2(0.15, -1)
-spread = 22.0
-gravity = Vector2(0, -14)
+emission_rect_extents = Vector2(960, 540)
+spread = 180.0
+gravity = Vector2(4, -6)
+initial_velocity_min = 8.0
+initial_velocity_max = 26.0
+scale_amount_min = 0.18
+scale_amount_max = 0.72
+color_ramp = SubResource("Grad_motes")
+
+[node name="ForgeSparks" type="CPUParticles2D" parent="."]
+material = ExtResource("10_add")
+position = Vector2(1280, 920)
+amount = 75
+texture = ExtResource("7_spark")
+lifetime = 4.8
+preprocess = 4.8
+local_coords = true
+emission_shape = 3
+emission_rect_extents = Vector2(1150, 340)
+direction = Vector2(0.18, -1)
+spread = 24.0
+gravity = Vector2(0, -15)
 initial_velocity_min = 24.0
 initial_velocity_max = 68.0
 scale_amount_min = 0.03
-scale_amount_max = 0.12
+scale_amount_max = 0.11
 color_ramp = SubResource("Grad_ember")
+
+[node name="StarTwinkles" type="CPUParticles2D" parent="."]
+material = ExtResource("10_add")
+position = Vector2(1380, 500)
+amount = 36
+texture = ExtResource("8_star")
+lifetime = 3.4
+preprocess = 3.4
+local_coords = true
+emission_shape = 3
+emission_rect_extents = Vector2(680, 440)
+direction = Vector2(0.1, -1)
+spread = 40.0
+gravity = Vector2(0, -5)
+initial_velocity_min = 6.0
+initial_velocity_max = 24.0
+angular_velocity_min = -35.0
+angular_velocity_max = 35.0
+scale_amount_min = 0.04
+scale_amount_max = 0.15
+color_ramp = SubResource("Grad_star")

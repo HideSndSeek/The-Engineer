@@ -9,6 +9,7 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Ancients;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Helpers;
@@ -21,6 +22,7 @@ using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Serialization;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.RestSite;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
@@ -29,6 +31,7 @@ using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.ValueProps;
 using TheEngineer.Cards;
 using TheEngineer.Cards.BasicAndAncient;
 using TheEngineer.Character;
@@ -530,7 +533,7 @@ internal static class EngineerArmScissorsPatch
     }
 }
 
-// 13. Non-Spine 2D Visuals & Merchant Animation Guards
+// 13. Live2D Visuals, Character Select, Combat, Rest Site & Merchant Animation Hooks
 [HarmonyPatch(typeof(NCreatureVisuals), "_Ready")]
 internal static class EngineerCreatureVisualsReadyPatch
 {
@@ -538,7 +541,21 @@ internal static class EngineerCreatureVisualsReadyPatch
     {
         if (__instance.Name == (StringName)"Engineer" && __instance.GetNodeOrNull<Node2D>("%Visuals") is Sprite2D sprite)
         {
-            EngineerVisualsAnimator.AttachIdleBreathing(sprite);
+            EngineerVisualsAnimator.AttachLiveRig(sprite, isCombat: true, isRestSite: false);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCreature), "_Ready")]
+internal static class EngineerCreatureReadyPatch
+{
+    private static void Postfix(NCreature __instance)
+    {
+        if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer" && __instance.Entity != null)
+        {
+            EngineerVisualsAnimator.RegisterCombatCreature(__instance.Entity, __instance.Visuals);
+            int torque = __instance.Entity.GetPowerAmount<TorquePower>();
+            EngineerVisualsAnimator.SetTorqueVisual(__instance.Visuals, torque);
         }
     }
 }
@@ -551,6 +568,124 @@ internal static class EngineerCreatureAnimTriggerPatch
         if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer")
         {
             EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, trigger);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCreature), "StartDeathAnim")]
+internal static class EngineerCreatureStartDeathAnimPatch
+{
+    private static void Postfix(NCreature __instance)
+    {
+        if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer")
+        {
+            EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, "Dead");
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCreature), "StartReviveAnim")]
+internal static class EngineerCreatureStartReviveAnimPatch
+{
+    private static void Postfix(NCreature __instance)
+    {
+        if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer")
+        {
+            EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, "Revive");
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCreature), "ImmediatelySetIdle")]
+internal static class EngineerCreatureImmediatelySetIdlePatch
+{
+    private static void Postfix(NCreature __instance)
+    {
+        if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer")
+        {
+            EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, "Idle");
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCreature), "OnCombatEnded")]
+internal static class EngineerCreatureVictoryPatch
+{
+    private static void Postfix(NCreature __instance)
+    {
+        if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer"
+            && __instance.Entity != null && __instance.Entity.IsAlive)
+        {
+            EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, "Victory");
+        }
+    }
+}
+
+internal static class EngineerTorqueAuraSync
+{
+    internal static void Sync(NCreature creatureNode)
+    {
+        if (creatureNode.Visuals != null && creatureNode.Visuals.Name == (StringName)"Engineer" && creatureNode.Entity != null)
+        {
+            EngineerVisualsAnimator.SetTorqueVisual(creatureNode.Visuals, creatureNode.Entity.GetPowerAmount<TorquePower>());
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCreature), "OnPowerApplied")]
+internal static class EngineerPowerAppliedVisualPatch
+{
+    private static void Postfix(NCreature __instance) => EngineerTorqueAuraSync.Sync(__instance);
+}
+
+[HarmonyPatch(typeof(NCreature), "OnPowerIncreased")]
+internal static class EngineerPowerIncreasedVisualPatch
+{
+    private static void Postfix(NCreature __instance) => EngineerTorqueAuraSync.Sync(__instance);
+}
+
+[HarmonyPatch(typeof(NCreature), "OnPowerRemoved")]
+internal static class EngineerPowerRemovedVisualPatch
+{
+    private static void Postfix(NCreature __instance) => EngineerTorqueAuraSync.Sync(__instance);
+}
+
+[HarmonyPatch(typeof(CreatureCmd), "GainBlock", new[] { typeof(Creature), typeof(decimal), typeof(ValueProp), typeof(CardPlay), typeof(bool) })]
+internal static class EngineerGainBlockVisualPatch
+{
+    private static void Postfix(Creature creature, decimal amount)
+    {
+        if (amount > 0m && creature?.Player?.Character is Engineer)
+        {
+            NCreatureVisuals? visuals = EngineerVisualsAnimator.GetCombatVisuals(creature);
+            if (visuals != null)
+            {
+                EngineerVisualsAnimator.PlayTrigger(visuals, "Block");
+            }
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NRestSiteCharacter), "_Ready")]
+internal static class EngineerRestSiteReadyPatch
+{
+    private static void Postfix(NRestSiteCharacter __instance)
+    {
+        if (__instance.Name == (StringName)"EngineerRestSite" && __instance.GetNodeOrNull<Node2D>("Visuals") is Sprite2D sprite)
+        {
+            EngineerVisualsAnimator.AttachLiveRig(sprite, isCombat: false, isRestSite: true);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NRestSiteCharacter), "ShowSelectedRestSiteOption")]
+internal static class EngineerRestSiteOptionReactionPatch
+{
+    private static void Postfix(NRestSiteCharacter __instance)
+    {
+        if (__instance.Name == (StringName)"EngineerRestSite" && __instance.GetNodeOrNull<Node2D>("Visuals") is Sprite2D sprite)
+        {
+            EngineerVisualsAnimator.PlayRestSiteReaction(sprite);
         }
     }
 }
@@ -569,7 +704,7 @@ internal static class EngineerMerchantReadyPatch
         {
             if (child is Node2D n2d)
             {
-                EngineerVisualsAnimator.AttachIdleBreathing(n2d);
+                EngineerVisualsAnimator.AttachLiveRig(n2d, isCombat: false, isRestSite: false);
             }
             return false;
         }
@@ -588,6 +723,81 @@ internal static class EngineerMerchantPlayAnimPatch
         }
         return __instance.GetChild(0).GetClass() == "SpineSprite";
     }
+}
+
+internal static class EngineerCharSelectBgAttachHelper
+{
+    private static readonly AccessTools.FieldRef<NCharacterSelectScreen, Control> BgContainerRef =
+        AccessTools.FieldRefAccess<NCharacterSelectScreen, Control>("_bgContainer");
+
+    internal static void HookContainer(NCharacterSelectScreen screen)
+    {
+        try
+        {
+            Control? bgContainer = BgContainerRef(screen);
+            if (bgContainer == null || !GodotObject.IsInstanceValid(bgContainer))
+            {
+                return;
+            }
+            if (!bgContainer.HasMeta("eng_bg_watcher"))
+            {
+                bgContainer.SetMeta("eng_bg_watcher", true);
+                bgContainer.Connect(Node.SignalName.ChildEnteredTree, Callable.From((Node child) =>
+                {
+                    if (child is Control ctrl && ctrl.Name == (StringName)"EngineerCharacterSelectBg")
+                    {
+                        EngineerSelectBgAnimator.Attach(ctrl);
+                    }
+                }));
+            }
+            TryAttach(screen);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Failed to hook char select bg container: {ex.Message}");
+        }
+    }
+
+    internal static void TryAttach(NCharacterSelectScreen screen)
+    {
+        try
+        {
+            Control? bgContainer = BgContainerRef(screen);
+            if (bgContainer == null || !GodotObject.IsInstanceValid(bgContainer))
+            {
+                return;
+            }
+            foreach (Node child in bgContainer.GetChildren())
+            {
+                if (child is Control ctrl && ctrl.Name == (StringName)"EngineerCharacterSelectBg")
+                {
+                    EngineerSelectBgAnimator.Attach(ctrl);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Failed to attach Live2D char select bg animator: {ex.Message}");
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCharacterSelectScreen), "_Ready")]
+internal static class EngineerCharSelectBgReadyPatch
+{
+    private static void Postfix(NCharacterSelectScreen __instance) => EngineerCharSelectBgAttachHelper.HookContainer(__instance);
+}
+
+[HarmonyPatch(typeof(NCharacterSelectScreen), "SelectCharacter")]
+internal static class EngineerCharSelectBgLivePatch
+{
+    private static void Postfix(NCharacterSelectScreen __instance) => EngineerCharSelectBgAttachHelper.TryAttach(__instance);
+}
+
+[HarmonyPatch(typeof(NCharacterSelectScreen), "OnSubmenuOpened")]
+internal static class EngineerCharSelectBgOpenPatch
+{
+    private static void Postfix(NCharacterSelectScreen __instance) => EngineerCharSelectBgAttachHelper.TryAttach(__instance);
 }
 
 // 14. Character Select Button Scaling when 7+ characters exist

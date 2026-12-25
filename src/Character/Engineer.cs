@@ -11,13 +11,13 @@ namespace TheEngineer.Character;
 
 public sealed class Engineer : CharacterModel
 {
-    public override CharacterGender Gender => CharacterGender.Masculine;
+    public override CharacterGender Gender => CharacterGender.Feminine;
 
     protected override CharacterModel? UnlocksAfterRunAs => null;
 
-    public override Color NameColor => new Color("2AEBBE");
+    public override Color NameColor => new Color("E6A8FF");
 
-    public override Color DreadNameColor => new Color("55F5CE C0".Replace(" ", ""));
+    public override Color DreadNameColor => new Color("F5B8E8C0");
 
     public override int StartingHp => 75;
 
@@ -54,17 +54,17 @@ public sealed class Engineer : CharacterModel
         ModelDb.Relic<PocketWrench>()
     };
 
-    public override Color EnergyLabelOutlineColor => new Color("153B38FF");
+    public override Color EnergyLabelOutlineColor => new Color("321445FF");
 
-    public override Color DialogueColor => new Color("183D3B");
+    public override Color DialogueColor => new Color("2A153D");
 
-    public override VfxColor SpeechBubbleColor => VfxColor.Cyan;
+    public override VfxColor SpeechBubbleColor => VfxColor.Purple;
 
-    public override Color MapDrawingColor => new Color("26A69A");
+    public override Color MapDrawingColor => new Color("D88CFF");
 
-    public override Color RemoteTargetingLineColor => new Color("4CE0C6");
+    public override Color RemoteTargetingLineColor => new Color("F2A2E8");
 
-    public override Color RemoteTargetingLineOutline => new Color("133836");
+    public override Color RemoteTargetingLineOutline => new Color("3A154A");
 
     public override string CharacterSelectSfx => "event:/sfx/characters/defect/defect_select";
 
@@ -75,7 +75,10 @@ public sealed class Engineer : CharacterModel
     protected override IEnumerable<string> ExtraAssetPaths => new[]
     {
         "res://images/ui/top_panel/character_icon_engineer_outline.png",
-        "res://materials/cards/frames/card_frame_engineer_mat.tres"
+        "res://materials/cards/frames/card_frame_engineer_mat.tres",
+        "res://images/vfx/engineer/engineer_holo_gear_ring.png",
+        "res://images/vfx/engineer/engineer_holo_gear_small.png",
+        "res://images/vfx/engineer/engineer_star_flare.png"
     };
 
     public override List<string> GetArchitectAttackVfx() => new List<string>

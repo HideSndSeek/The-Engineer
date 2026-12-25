@@ -43,6 +43,68 @@ def sync_ctex_python_fallback():
         print("ERROR: .godot/imported directory missing and Godot binary not found!", file=sys.stderr)
         sys.exit(1)
 
+    # Ensure every .png in godot_project has a valid .png.import pointing to .godot/imported/<fn>-<md5>.ctex
+    created_imports = 0
+    for dirpath, dirnames, filenames in os.walk(GODOT_PROJ):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        for fn in sorted(filenames):
+            if not fn.endswith(".png"):
+                continue
+            png_path = os.path.join(dirpath, fn)
+            imp_path = png_path + ".import"
+            if os.path.exists(imp_path):
+                continue
+            rel_res = os.path.relpath(png_path, GODOT_PROJ).replace("\\", "/")
+            path_hash = hashlib.md5(f"res://{rel_res}".encode("utf-8")).hexdigest()
+            ctex_name = f"{fn}-{path_hash}.ctex"
+            uid_chars = "0123456789abcdefghijklmnopqrstuvwxyz"
+            uid_num = int(path_hash[:16], 16)
+            uid_str = ""
+            for _ in range(12):
+                uid_str = uid_chars[uid_num % 36] + uid_str
+                uid_num //= 36
+            imp_txt = (
+                '[remap]\n\n'
+                'importer="texture"\n'
+                'type="CompressedTexture2D"\n'
+                f'uid="uid://{uid_str}"\n'
+                f'path="res://.godot/imported/{ctex_name}"\n'
+                'metadata={\n'
+                '"vram_texture": false\n'
+                '}\n\n'
+                '[deps]\n\n'
+                f'source_file="res://{rel_res}"\n'
+                f'dest_files=["res://.godot/imported/{ctex_name}"]\n\n'
+                '[params]\n\n'
+                'compress/mode=0\n'
+                'compress/high_quality=false\n'
+                'compress/lossy_quality=0.7\n'
+                'compress/uastc_level=0\n'
+                'compress/rdo_quality_loss=0.0\n'
+                'compress/hdr_compression=1\n'
+                'compress/normal_map=0\n'
+                'compress/channel_pack=0\n'
+                'mipmaps/generate=false\n'
+                'mipmaps/limit=-1\n'
+                'roughness/mode=0\n'
+                'roughness/src_normal=""\n'
+                'process/channel_remap/red=0\n'
+                'process/channel_remap/green=1\n'
+                'process/channel_remap/blue=2\n'
+                'process/channel_remap/alpha=3\n'
+                'process/fix_alpha_border=true\n'
+                'process/premult_alpha=false\n'
+                'process/normal_map_invert_y=false\n'
+                'process/hdr_as_srgb=false\n'
+                'process/hdr_clamp_exposure=false\n'
+                'process/size_limit=0\n'
+                'detect_3d/compress_to=1\n'
+            )
+            with open(imp_path, "w", encoding="utf-8") as f:
+                f.write(imp_txt)
+            created_imports += 1
+            print(f"  [IMPORT] Created {rel_res}.import -> {ctex_name}")
+
     updated = 0
     for dirpath, dirnames, filenames in os.walk(GODOT_PROJ):
         dirnames[:] = [d for d in dirnames if not d.startswith(".")]
