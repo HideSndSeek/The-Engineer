@@ -90,24 +90,24 @@ CARDS = {
         "飞掷扳手", "造成{Damage:diff()}点伤害。\n获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
     ),
     "TWIN_PISTON": (
-        "Twin Piston", "Deal {Damage:diff()} damage {HitCount:choose(2):twice|{HitCount:diff()} times}.",
-        "双联活塞", "造成{Damage:diff()}点伤害{HitCount:diff()}次。"
+        "Twin Piston", "Deal {Damage:diff()} damage.\nIf you have [gold]Torque[/gold], deal it twice.",
+        "双联活塞", "造成{Damage:diff()}点伤害。\n若你拥有[gold]扭矩[/gold]，改为造成2次伤害。"
     ),
     "PROTOTYPE_BOLT": (
-        "Prototype Bolt", "Deal {Damage:diff()} damage.\nIncrease this card's damage by {Increase:diff()} this combat.",
-        "原型弩箭", "造成{Damage:diff()}点伤害。\n本场战斗中每打出一次，此牌伤害提高{Increase:diff()}点。"
+        "Prototype Bolt", "Deal {Damage:diff()} damage.\nWhenever you [gold]Upgrade[/gold] a card in combat, increase this card's damage by {Increase:diff()} this combat.",
+        "原型弩箭", "造成{Damage:diff()}点伤害。\n本场战斗中每当你[gold]升级[/gold]一张牌，此牌伤害提高{Increase:diff()}点。"
     ),
     "SHRAPNEL_BLAST": (
-        "Shrapnel Blast", "Deal {Damage:diff()} damage to ALL enemies.",
-        "破片轰击", "对所有敌人造成{Damage:diff()}点伤害。"
+        "Shrapnel Blast", "Deal {Damage:diff()} damage to ALL enemies.\nAdd {Cards:diff()} [gold]Cog[/gold] into your [gold]Discard Pile[/gold] for each enemy hit.",
+        "破片轰击", "对所有敌人造成{Damage:diff()}点伤害。\n每击中一名敌人，将{Cards:diff()}张[gold]齿轮[/gold]加入你的[gold]弃牌堆[/gold]。"
     ),
     "FINE_TUNE": (
-        "Fine Tune", "Deal {Damage:diff()} damage.\n[gold]Upgrade[/gold] a random card in your [gold]Hand[/gold].",
-        "微调击打", "造成{Damage:diff()}点伤害。\n随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌。"
+        "Fine Tune", "Deal {Damage:diff()} damage.\n[gold]Upgrade[/gold] a random card in your [gold]Hand[/gold]. If none can be [gold]Upgraded[/gold], gain {TorquePower:diff()} [gold]Torque[/gold].",
+        "微调击打", "造成{Damage:diff()}点伤害。\n随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌；若无可升级的牌，获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
     ),
     "HAMMER_DOWN": (
-        "Hammer Down", "Deal {Damage:diff()} damage.\nApply {VulnerablePower:diff()} [gold]Vulnerable[/gold].",
-        "重锤砸落", "造成{Damage:diff()}点伤害。\n给予{VulnerablePower:diff()}层[gold]易伤[/gold]。"
+        "Hammer Down", "Deal {Damage:diff()} damage.\nIf this consumed [gold]Torque[/gold], apply {VulnerablePower:diff()} [gold]Vulnerable[/gold] and regain {TorquePower:diff()} [gold]Torque[/gold].",
+        "重锤砸落", "造成{Damage:diff()}点伤害。\n若消耗了[gold]扭矩[/gold]，给予{VulnerablePower:diff()}层[gold]易伤[/gold]并重新获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
     ),
     "SCRAP_SHOT": (
         "Scrap Shot", "Deal {Damage:diff()} damage.\nAdd {Cards:diff()} [gold]Cog[/gold] into your [gold]Discard Pile[/gold].",
@@ -126,12 +126,12 @@ CARDS = {
         "重型扳手", "造成{Damage:diff()}点伤害。\n获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
     ),
     "QUICK_PATCH": (
-        "Quick Patch", "Gain {Block:diff()} [gold]Block[/gold].\nDeal {Damage:diff()} damage.",
-        "应急修补", "获得{Block:diff()}点[gold]格挡[/gold]。\n造成{Damage:diff()}点伤害。"
+        "Quick Patch", "Deal {Damage:diff()} damage.\nGain {CalculatedBlock:diff()} [gold]Block[/gold] (+{CalculationExtra:diff()} per other [gold]Upgraded[/gold] card in your [gold]Hand[/gold]).",
+        "应急修补", "造成{Damage:diff()}点伤害。\n获得{CalculatedBlock:diff()}点[gold]格挡[/gold]（[gold]手牌[/gold]中每有另一张[gold]已升级[/gold]的牌额外+{CalculationExtra:diff()}）。"
     ),
     "IRON_PLATING": (
-        "Iron Plating", "Gain {Block:diff()} [gold]Block[/gold].",
-        "铁板加装", "获得{Block:diff()}点[gold]格挡[/gold]。"
+        "Iron Plating", "Gain {Block:diff()} [gold]Block[/gold].\n[gold]Upgrade[/gold] a random Skill in your [gold]Hand[/gold]. If none, gain {TorquePower:diff()} [gold]Torque[/gold].",
+        "铁板加装", "获得{Block:diff()}点[gold]格挡[/gold]。\n随机[gold]升级[/gold][gold]手牌[/gold]中的一张技能牌；若无则获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
     ),
     "WIND_UP": (
         "Wind Up", "Gain {Block:diff()} [gold]Block[/gold].\nGain {TorquePower:diff()} [gold]Torque[/gold].",
@@ -146,13 +146,13 @@ CARDS = {
         "绘图", "抽{Cards:diff()}张牌。\n随机[gold]升级[/gold][gold]手牌[/gold]中的{Upgrades:diff()}张牌。"
     ),
     "SAFETY_VALVE": (
-        "Safety Valve", "Gain {Block:diff()} [gold]Block[/gold].\nApply {WeakPower:diff()} [gold]Weak[/gold].",
-        "安全阀", "获得{Block:diff()}点[gold]格挡[/gold]。\n给予{WeakPower:diff()}层[gold]虚弱[/gold]。"
+        "Safety Valve", "Gain {Block:diff()} [gold]Block[/gold].\nIf this consumed [gold]Torque[/gold], apply {WeakPower:diff()} [gold]Weak[/gold] to ALL enemies and add {Cards:diff()} [gold]Cog[/gold] into your [gold]Hand[/gold].",
+        "安全阀", "获得{Block:diff()}点[gold]格挡[/gold]。\n若消耗了[gold]扭矩[/gold]，对所有敌人给予{WeakPower:diff()}层[gold]虚弱[/gold]并将{Cards:diff()}张[gold]齿轮[/gold]加入[gold]手牌[/gold]。"
     ),
     "CLAMP": (
-        "Clamp", "Gain {Block:diff()} [gold]Block[/gold].\n[gold]Retain[/gold] a card in your [gold]Hand[/gold] this turn.",
-        "虎钳夹紧", "获得{Block:diff()}点[gold]格挡[/gold]。\n本回合[gold]保留[/gold][gold]手牌[/gold]中的一张牌。",
-        "Choose a card to Retain.", "选择一张牌保留。"
+        "Clamp", "Gain {Block:diff()} [gold]Block[/gold].\n[gold]Retain[/gold] a card in your [gold]Hand[/gold] this turn and [gold]Upgrade[/gold] it.",
+        "虎钳夹紧", "获得{Block:diff()}点[gold]格挡[/gold]。\n本回合[gold]保留[/gold][gold]手牌[/gold]中的一张牌并将其[gold]升级[/gold]。",
+        "Choose a card to Retain and Upgrade.", "选择一张牌保留并升级。"
     ),
     "OIL_SLICK": (
         "Oil Slick", "Gain {Block:diff()} [gold]Block[/gold].\nGain {TorquePower:diff()} [gold]Torque[/gold].",
@@ -170,49 +170,48 @@ CARDS = {
 
     # Uncommon Attacks (12)
     "PROTOTYPE_DRILL": (
-        "Prototype Drill", "Deal {Damage:diff()} damage {HitCount:diff()} times.",
-        "原型钻头", "造成{Damage:diff()}点伤害{HitCount:diff()}次。"
+        "Prototype Drill", "Deal {Damage:diff()} damage {HitCount:diff()} times.\nGain {TorquePower:diff()} [gold]Torque[/gold] for each hit that deals unblocked damage.",
+        "原型钻头", "造成{Damage:diff()}点伤害{HitCount:diff()}次。\n每次造成未被格挡的伤害，获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
     ),
     "STEAM_VENT": (
         "Steam Vent", "Deal {Damage:diff()} damage to ALL enemies.\nIf this consumed [gold]Torque[/gold], apply {WeakPower:diff()} [gold]Weak[/gold] to ALL enemies.",
         "蒸汽喷射", "对所有敌人造成{Damage:diff()}点伤害。\n若消耗了[gold]扭矩[/gold]，对所有敌人给予{WeakPower:diff()}层[gold]虚弱[/gold]。"
     ),
     "JACKHAMMER": (
-        "Jackhammer", "Deal {Damage:diff()} damage {HitCount:diff()} times.",
-        "风镐连击", "造成{Damage:diff()}点伤害{HitCount:diff()}次。"
+        "Jackhammer", "Deal {Damage:diff()} damage {HitCount:diff()} times.\nAdd {Cards:diff()} [gold]Cog[/gold] into your [gold]Hand[/gold], plus 1 more for every 3 [gold]Torque[/gold] spent.",
+        "风镐连击", "造成{Damage:diff()}点伤害{HitCount:diff()}次。\n将{Cards:diff()}张[gold]齿轮[/gold]加入[gold]手牌[/gold]，每消耗3层[gold]扭矩[/gold]额外加1张。"
     ),
     "PRECISION_CUT": (
-        "Precision Cut", "Deal {Damage:diff()} damage.\nIf you played an [gold]Upgraded[/gold] card this turn, gain {Energy:energyIcons()} and draw {Cards:diff()} card.",
-        "精密切割", "造成{Damage:diff()}点伤害。\n若你本回合打出过[gold]已升级[/gold]的牌，获得{Energy:energyIcons()}并抽{Cards:diff()}张牌。"
+        "Precision Cut", "Deal {Damage:diff()} damage.\nIf you played an [gold]Upgraded[/gold] card this turn, gain {Energy:energyIcons()} and add {Cards:diff()} [gold]Upgraded Cog[/gold] into your [gold]Hand[/gold].",
+        "精密切割", "造成{Damage:diff()}点伤害。\n若你本回合打出过[gold]已升级[/gold]的牌，获得{Energy:energyIcons()}并将{Cards:diff()}张[gold]已升级的齿轮[/gold]加入[gold]手牌[/gold]。"
     ),
     "COUNTERWEIGHT": (
-        "Counterweight", "Gain {Block:diff()} [gold]Block[/gold].\nDeal {Damage:diff()} damage.",
-        "配重撞击", "获得{Block:diff()}点[gold]格挡[/gold]。\n造成{Damage:diff()}点伤害。"
+        "Counterweight", "Gain {Block:diff()} [gold]Block[/gold].\nDeal {Damage:diff()} damage.\nIf this consumed [gold]Torque[/gold], your next card this turn costs 1 less {energyPrefix:energyIcons(1)}.",
+        "配重撞击", "获得{Block:diff()}点[gold]格挡[/gold]。\n造成{Damage:diff()}点伤害。\n若消耗了[gold]扭矩[/gold]，本回合你的下一张牌耗能减少1{energyPrefix:energyIcons(1)}。"
     ),
     "SCRAP_CANNON": (
-        "Scrap Cannon", "Deal {CalculatedDamage:diff()} damage.\nDeals {ExtraDamage:diff()} additional damage for each card in your [gold]Exhaust Pile[/gold].",
-        "废料加农炮", "造成{CalculatedDamage:diff()}点伤害。\n你的[gold]消耗堆[/gold]中每有一张牌，额外造成{ExtraDamage:diff()}点伤害。"
+        "Scrap Cannon", "Deal {CalculatedDamage:diff()} damage.\nDeals {ExtraDamage:diff()} additional damage for each [gold]Cog[/gold] played this combat.",
+        "废料加农炮", "造成{CalculatedDamage:diff()}点伤害。\n本场战斗中每打出过一张[gold]齿轮[/gold]，额外造成{ExtraDamage:diff()}点伤害。"
     ),
     "DISCHARGE": (
-        "Discharge", "Deal {Damage:diff()} damage.\n[gold]Torque[/gold] affects this card {Multiplier:diff()} times.",
-        "超压释放", "造成{Damage:diff()}点伤害。\n[gold]扭矩[/gold]对这张牌生效{Multiplier:diff()}倍。"
+        "Discharge", "Deal {Damage:diff()} damage.\n[gold]Torque[/gold] affects this card {Multiplier:diff()} times and arcs half the bonus damage to ALL other enemies.",
+        "超压释放", "造成{Damage:diff()}点伤害。\n[gold]扭矩[/gold]对这张牌生效{Multiplier:diff()}倍，并将一半的扭矩加成伤害溅射给所有其他敌人。"
     ),
     "OVERPRESSURE": (
         "Overpressure", "Deal {Damage:diff()} damage to ALL enemies.\nCosts 1 less {energyPrefix:energyIcons(1)} for each other [gold]Upgraded[/gold] card in your [gold]Hand[/gold].",
         "过压爆裂", "对所有敌人造成{Damage:diff()}点伤害。\n[gold]手牌[/gold]中每有另一张[gold]已升级[/gold]的牌，耗能减少1{energyPrefix:energyIcons(1)}。"
     ),
     "PROTOTYPE_MORTAR": (
-        "Prototype Mortar", "Deal {Damage:diff()} damage to ALL enemies.\nWhen [gold]Retained[/gold], increase its damage by {Increase:diff()} this combat.",
-        "原型迫击炮", "对所有敌人造成{Damage:diff()}点伤害。\n每次被[gold]保留[/gold]时，本场战斗伤害提高{Increase:diff()}点。"
+        "Prototype Mortar", "Deal {Damage:diff()} damage to ALL enemies.\nWhenever you spend [gold]Torque[/gold] while this is in your [gold]Hand[/gold], increase its damage by {Increase:diff()} this combat.",
+        "原型迫击炮", "对所有敌人造成{Damage:diff()}点伤害。\n此牌在[gold]手牌[/gold]中时，每当你消耗[gold]扭矩[/gold]，本场战斗其伤害提高{Increase:diff()}点。"
     ),
     "RIVET_GUN": (
         "Rivet Gun", "Deal {Damage:diff()} damage X times.\nAdd X [gold]Cogs[/gold] into your [gold]Hand[/gold].",
         "铆钉枪", "造成{Damage:diff()}点伤害X次。\n将X张[gold]齿轮[/gold]加入你的[gold]手牌[/gold]。"
     ),
     "REBOUND_WRENCH": (
-        "Rebound Wrench", "Deal {Damage:diff()} damage.\nPut a card from your [gold]Discard Pile[/gold] into your [gold]Hand[/gold] and [gold]Upgrade[/gold] it.",
-        "回弹扳手", "造成{Damage:diff()}点伤害。\n将[gold]弃牌堆[/gold]中的一张牌放入[gold]手牌[/gold]并[gold]升级[/gold]它。",
-        "Choose a card to return and Upgrade.", "选择一张牌回到手牌并升级。"
+        "Rebound Wrench", "Deal {Damage:diff()} damage.\nReturn up to {Cards:diff()} [gold]{Cards:plural:Cog|Cogs}[/gold] from your [gold]Exhaust Pile[/gold] into your [gold]Hand[/gold] [gold]Upgraded[/gold].",
+        "回弹扳手", "造成{Damage:diff()}点伤害。\n从你的[gold]消耗堆[/gold]中将最多{Cards:diff()}张[gold]齿轮[/gold][gold]升级[/gold]后放回[gold]手牌[/gold]。"
     ),
     "CHAIN_SAW": (
         "Chain Saw", "Deal {Damage:diff()} damage.\nHits an additional time for each [gold]Cog[/gold] in your [gold]Exhaust Pile[/gold].{InCombat:\n(Hits {CalculatedHits:diff()} {CalculatedHits:plural:time|times})|}",
@@ -221,46 +220,47 @@ CARDS = {
 
     # Uncommon Skills (16)
     "PROTOTYPE_SHIELD": (
-        "Prototype Shield", "Gain {Block:diff()} [gold]Block[/gold].\nWhen [gold]Retained[/gold], increase its [gold]Block[/gold] by {Increase:diff()} this combat.",
-        "原型护盾", "获得{Block:diff()}点[gold]格挡[/gold]。\n每次被[gold]保留[/gold]时，本场战斗格挡提高{Increase:diff()}点。"
+        "Prototype Shield", "Gain {Block:diff()} [gold]Block[/gold].\nWhenever you play a [gold]Cog[/gold] while this is in your [gold]Hand[/gold], increase its [gold]Block[/gold] by {Increase:diff()} this combat.",
+        "原型护盾", "获得{Block:diff()}点[gold]格挡[/gold]。\n此牌在[gold]手牌[/gold]中时，每打出一张[gold]齿轮[/gold]，本场战斗其格挡提高{Increase:diff()}点。"
     ),
     "OVERHAUL": (
-        "Overhaul", "[gold]Upgrade[/gold] ALL cards in your [gold]Hand[/gold].\nGain {TorquePower:diff()} [gold]Torque[/gold].",
-        "大修翻新", "[gold]升级[/gold]你[gold]手牌[/gold]中的所有牌。\n获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
+        "Overhaul", "[gold]Upgrade[/gold] ALL [gold]Cogs[/gold] in combat.\nChoose up to {Cards:diff()} {Cards:plural:card|cards} in your [gold]Hand[/gold]: [gold]Upgrade[/gold] and reduce {Cards:plural:its|their} cost by 1 {energyPrefix:energyIcons(1)} this turn.",
+        "大修翻新", "[gold]升级[/gold]战斗中的所有[gold]齿轮[/gold]。\n选择[gold]手牌[/gold]中最多{Cards:diff()}张牌将其[gold]升级[/gold]，且本回合耗能减少1{energyPrefix:energyIcons(1)}。",
+        "Choose card(s) to Upgrade and discount.", "选择要升级并减费的牌。"
     ),
     "GEARBOX": (
-        "Gearbox", "Double your [gold]Torque[/gold].",
-        "变速箱", "使你的[gold]扭矩[/gold]翻倍。"
+        "Gearbox", "Gain {TorquePower:diff()} [gold]Torque[/gold].\nWhenever you spend [gold]Torque[/gold] while this is in your [gold]Hand[/gold], increase its [gold]Torque[/gold] gain by {Increase:diff()} this combat.",
+        "变速箱", "获得{TorquePower:diff()}层[gold]扭矩[/gold]。\n此牌在[gold]手牌[/gold]中时，每当你消耗[gold]扭矩[/gold]，本场战斗其扭矩收益提高{Increase:diff()}层。"
     ),
     "BLUEPRINT": (
-        "Blueprint", "Draw {Cards:diff()} cards.\nPut a card from your [gold]Hand[/gold] on top of your [gold]Draw Pile[/gold] and [gold]Upgrade[/gold] it.",
-        "蓝图规划", "抽{Cards:diff()}张牌。\n将[gold]手牌[/gold]中的一张牌置于[gold]抽牌堆[/gold]顶并[gold]升级[/gold]它。",
-        "Choose a card to place on top of Draw Pile and Upgrade.", "选择一张牌置于抽牌堆顶并升级。"
+        "Blueprint", "Look at the top {Cards:diff()} cards of your [gold]Draw Pile[/gold].\n[gold]Upgrade[/gold] {Upgrades:diff()} of them, then put 1 of them into your [gold]Hand[/gold].",
+        "蓝图规划", "检视[gold]抽牌堆[/gold]顶部的{Cards:diff()}张牌。\n[gold]升级[/gold]其中{Upgrades:diff()}张，然后将其中1张加入你的[gold]手牌[/gold]。",
+        "Choose card(s) to Upgrade.", "选择要升级的牌。"
     ),
     "SMELT": (
-        "Smelt", "[gold]Exhaust[/gold] any number of cards in your [gold]Hand[/gold].\nGain {TorquePower:diff()} [gold]Torque[/gold] for each card [gold]Exhausted[/gold].",
-        "熔炼", "[gold]消耗[/gold][gold]手牌[/gold]中任意数量的牌。\n每[gold]消耗[/gold]一张牌，获得{TorquePower:diff()}层[gold]扭矩[/gold]。",
-        "Choose any number of cards to Exhaust.", "选择任意数量的牌消耗。"
+        "Smelt", "[gold]Exhaust[/gold] up to {Cards:diff()} cards in your [gold]Hand[/gold].\nFor each card [gold]Exhausted[/gold], gain {TorquePower:diff()} [gold]Torque[/gold] and [gold]Upgrade[/gold] a random card in your [gold]Hand[/gold].",
+        "熔炼", "[gold]消耗[/gold][gold]手牌[/gold]中最多{Cards:diff()}张牌。\n每[gold]消耗[/gold]一张牌，获得{TorquePower:diff()}层[gold]扭矩[/gold]并随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌。",
+        "Choose cards to Exhaust.", "选择要消耗的牌。"
     ),
     "BULKHEAD": (
-        "Bulkhead", "Gain {Block:diff()} [gold]Block[/gold].\n[gold]Block[/gold] is not removed at the start of your next turn.",
-        "防爆舱壁", "获得{Block:diff()}点[gold]格挡[/gold]。\n下回合开始时[gold]格挡[/gold]不会消失。"
+        "Bulkhead", "Gain {Block:diff()} [gold]Block[/gold].\nAt the start of your next turn, gain [gold]Torque[/gold] equal to half your remaining [gold]Block[/gold] (up to {BulkheadPower:diff()}).",
+        "防爆舱壁", "获得{Block:diff()}点[gold]格挡[/gold]。\n下回合开始时，获得等同于你剩余[gold]格挡[/gold]一半的[gold]扭矩[/gold]（最多{BulkheadPower:diff()}层）。"
     ),
     "JURY_RIG": (
-        "Jury-Rig", "{IfUpgraded:show:Choose 1 of 3 random|Add a random} [gold]Upgraded[/gold] Engineer {IfUpgraded:show:cards to add|card} into your [gold]Hand[/gold].\nIt costs 0 {energyPrefix:energyIcons(1)} this turn.",
-        "临时拼装", "{IfUpgraded:show:从3张随机[gold]已升级[/gold]的工程师牌中选择1张加入|将1张随机[gold]已升级[/gold]的工程师牌加入}你的[gold]手牌[/gold]。\n本回合其耗能为0{energyPrefix:energyIcons(1)}。"
+        "Jury-Rig", "{IfUpgraded:show:Choose 1 of 3 random|Add a random} [gold]Upgraded[/gold] Engineer {IfUpgraded:show:cards to add|card} into your [gold]Hand[/gold].\nCosts 1 less {energyPrefix:energyIcons(1)} this turn for each [gold]Cog[/gold] played this combat.",
+        "临时拼装", "{IfUpgraded:show:从3张随机[gold]已升级[/gold]的工程师牌中选择1张加入|将1张随机[gold]已升级[/gold]的工程师牌加入}你的[gold]手牌[/gold]。\n本场战斗每打出过一张[gold]齿轮[/gold]，其本回合耗能减少1{energyPrefix:energyIcons(1)}。"
     ),
     "TOOLBELT": (
         "Toolbelt", "Draw {Cards:diff()} cards.\nAdd {Cogs:diff()} [gold]{Cogs:plural:Cog|Cogs}[/gold] into your [gold]Hand[/gold].",
         "工具腰带", "抽{Cards:diff()}张牌。\n将{Cogs:diff()}张[gold]齿轮[/gold]加入你的[gold]手牌[/gold]。"
     ),
     "TORQUE_CONVERTER": (
-        "Torque Converter", "Gain {Block:diff()} [gold]Block[/gold] twice.",
-        "液力变矩器", "获得{Block:diff()}点[gold]格挡[/gold]2次。"
+        "Torque Converter", "Gain {Block:diff()} [gold]Block[/gold] twice.\nIf this consumed [gold]Torque[/gold], next turn gain {TorquePower:diff()} [gold]Torque[/gold].",
+        "液力变矩器", "获得{Block:diff()}点[gold]格挡[/gold]2次。\n若消耗了[gold]扭矩[/gold]，下回合获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
     ),
     "TEARDOWN": (
-        "Teardown", "[gold]Exhaust[/gold] a card in your [gold]Hand[/gold].\nGain {Energy:energyIcons()}.{IfUpgraded:show:\nDraw {Cards:diff()} card.|}",
-        "拆机分解", "[gold]消耗[/gold][gold]手牌[/gold]中的一张牌。\n获得{Energy:energyIcons()}。{IfUpgraded:show:\n抽{Cards:diff()}张牌。|}",
+        "Teardown", "[gold]Exhaust[/gold] a card in your [gold]Hand[/gold]. Gain {Energy:energyIcons()} and add {Cards:diff()} [gold]{Cards:plural:Cog|Cogs}[/gold] into your [gold]Hand[/gold].\nIf it was [gold]Upgraded[/gold], gain an extra {energyPrefix:energyIcons(1)} and {UpgradedCogs:diff()} [gold]Upgraded Cogs[/gold] instead.",
+        "拆机分解", "[gold]消耗[/gold][gold]手牌[/gold]中的一张牌，获得{Energy:energyIcons()}并将{Cards:diff()}张[gold]齿轮[/gold]加入[gold]手牌[/gold]。\n若该牌[gold]已升级[/gold]，改为额外获得{energyPrefix:energyIcons(1)}并加入{UpgradedCogs:diff()}张[gold]已升级的齿轮[/gold]。",
         "Choose a card to Exhaust.", "选择一张牌消耗。"
     ),
     "PRESSURE_LOCK": (
@@ -272,12 +272,12 @@ CARDS = {
         "抛光打磨", "[gold]升级[/gold][gold]手牌[/gold]中的{Upgrades:diff()}张牌。\n抽{Cards:diff()}张牌。"
     ),
     "SHOCK_ABSORBER": (
-        "Shock Absorber", "Gain {Block:diff()} [gold]Block[/gold].\nGain {PlatingPower:diff()} [gold]Plating[/gold].",
-        "减震器", "获得{Block:diff()}点[gold]格挡[/gold]。\n获得{PlatingPower:diff()}层[gold]镀层[/gold]。"
+        "Shock Absorber", "Gain {Block:diff()} [gold]Block[/gold] and {PlatingPower:diff()} [gold]Plating[/gold], plus 1 [gold]Plating[/gold] for every 2 [gold]Upgraded[/gold] cards in your [gold]Hand[/gold].",
+        "减震器", "获得{Block:diff()}点[gold]格挡[/gold]和{PlatingPower:diff()}层[gold]镀层[/gold]；[gold]手牌[/gold]中每有2张[gold]已升级[/gold]的牌，额外获得1层[gold]镀层[/gold]。"
     ),
     "BACKUP_GENERATOR": (
-        "Backup Generator", "Gain {Energy:energyIcons()}.",
-        "备用发电机", "获得{Energy:energyIcons()}。"
+        "Backup Generator", "Gain {Energy:energyIcons()}.{InCombat:\n(Grants {TorquePower:diff()} [gold]Torque[/gold])|}\nWhen [gold]Retained[/gold], gains +{Charge:diff()} [gold]Torque[/gold] this combat.",
+        "备用发电机", "获得{Energy:energyIcons()}。{InCombat:\n（当前蓄能{TorquePower:diff()}层[gold]扭矩[/gold]）|}\n每次被[gold]保留[/gold]时，本场战斗额外提供{Charge:diff()}层[gold]扭矩[/gold]。"
     ),
     "FIELD_REPAIR": (
         "Field Repair", "Choose another player.\n[gold]Upgrade[/gold] {IfUpgraded:show:ALL cards|2 random cards} in their [gold]Hand[/gold] and give them {TorquePower:diff()} [gold]Torque[/gold].",
@@ -318,8 +318,8 @@ CARDS = {
         "棘轮机构", "每当你消耗[gold]扭矩[/gold]时，重新获得{RatchetPower:diff()}层[gold]扭矩[/gold]。"
     ),
     "PISTON_SHIELD": (
-        "Piston Shield", "Whenever you gain [gold]Block[/gold] from a card, deal {PistonShieldPower:diff()} damage to a random enemy.",
-        "活塞反击", "每当你通过卡牌获得[gold]格挡[/gold]，对一名随机敌人造成{PistonShieldPower:diff()}点伤害。"
+        "Piston Shield", "Whenever you spend [gold]Torque[/gold] on a Skill, deal {PistonShieldPower:diff()} damage to ALL enemies.",
+        "活塞反击", "每当你通过技能牌消耗[gold]扭矩[/gold]，对所有敌人造成{PistonShieldPower:diff()}点伤害。"
     ),
     "LUBRICATION": (
         "Lubrication", "The first time you play a [gold]Cog[/gold] each turn, draw {LubricationPower:diff()} {LubricationPower:plural:card|cards}.",
@@ -332,72 +332,71 @@ CARDS = {
 
     # Rare Attacks (9)
     "WRECKING_BALL": (
-        "Wrecking Ball", "Deal {Damage:diff()} damage.\n[gold]Torque[/gold] affects this card {Multiplier:diff()} times.",
-        "拆楼铁球", "造成{Damage:diff()}点伤害。\n[gold]扭矩[/gold]对这张牌生效{Multiplier:diff()}倍。"
+        "Wrecking Ball", "Deal {Damage:diff()} damage.\nCosts 1 less {energyPrefix:energyIcons(1)} for every {TorqueStep:diff()} [gold]Torque[/gold] you have.",
+        "拆楼铁球", "造成{Damage:diff()}点伤害。\n你每拥有{TorqueStep:diff()}层[gold]扭矩[/gold]，此牌耗能减少1{energyPrefix:energyIcons(1)}。"
     ),
     "HYDRAULIC_PRESS": (
-        "Hydraulic Press", "Deal {Damage:diff()} damage.\nGain [gold]Block[/gold] equal to unblocked damage dealt.",
-        "液压冲压", "造成{Damage:diff()}点伤害。\n获得等同于未被格挡伤害值的[gold]格挡[/gold]。"
+        "Hydraulic Press", "Deal {Damage:diff()} damage.\nGain {CalculatedBlock:diff()} [gold]Block[/gold] (+{CalculationExtra:diff()} per [gold]Torque[/gold] spent) and [gold]Upgrade[/gold] {Upgrades:diff()} random {Upgrades:plural:card|cards} in your [gold]Hand[/gold].",
+        "液压冲压", "造成{Damage:diff()}点伤害。\n获得{CalculatedBlock:diff()}点[gold]格挡[/gold]（每消耗1层[gold]扭矩[/gold]额外+{CalculationExtra:diff()}），并随机[gold]升级[/gold][gold]手牌[/gold]中的{Upgrades:diff()}张牌。"
     ),
     "PROTOTYPE_CANNON": (
-        "Prototype Cannon", "Deal {Damage:diff()} damage.\nWhenever you play a [gold]Cog[/gold] while this is in your [gold]Hand[/gold], [gold]Upgrade[/gold] this card.\nCan be [gold]Upgraded[/gold] any number of times.",
-        "原型重炮", "造成{Damage:diff()}点伤害。\n此牌在[gold]手牌[/gold]中时，每打出一张[gold]齿轮[/gold]便[gold]升级[/gold]此牌。\n可以被无限次[gold]升级[/gold]。"
+        "Prototype Cannon", "Deal {Damage:diff()} damage.\nWhenever you play a [gold]Cog[/gold] while this is in your [gold]Hand[/gold], [gold]Upgrade[/gold] this card (gains [gold]Retain[/gold] at +3).\nCan be [gold]Upgraded[/gold] any number of times.",
+        "原型重炮", "造成{Damage:diff()}点伤害。\n此牌在[gold]手牌[/gold]中时，每打出一张[gold]齿轮[/gold]便[gold]升级[/gold]此牌（+3时获得[gold]保留[/gold]）。\n可以被无限次[gold]升级[/gold]。"
     ),
     "MASTERWORK_STRIKE": (
         "Masterwork Strike", "Deal {CalculatedDamage:diff()} damage.\nDeals {ExtraDamage:diff()} additional damage for each [gold]Upgraded[/gold] card you have in combat.",
         "匠心重击", "造成{CalculatedDamage:diff()}点伤害。\n你在本场战斗中每拥有一张[gold]已升级[/gold]的牌，额外造成{ExtraDamage:diff()}点伤害。"
     ),
     "DEMOLISH": (
-        "Demolish", "Deal {Damage:diff()} damage.\nIf [gold]Fatal[/gold], permanently [gold]Upgrade[/gold] a random card in your [gold]Deck[/gold].",
-        "彻底拆除", "造成{Damage:diff()}点伤害。\n如果[gold]斩杀[/gold]，永久随机[gold]升级[/gold][gold]牌组[/gold]中的一张牌。"
+        "Demolish", "Remove ALL enemy [gold]Block[/gold], then deal {Damage:diff()} damage to ALL enemies.\nFor each enemy whose [gold]Block[/gold] was broken or who dies, gain {TorquePower:diff()} [gold]Torque[/gold] and add {Cards:diff()} [gold]Cog[/gold] into your [gold]Hand[/gold].",
+        "彻底拆除", "移除所有敌人的[gold]格挡[/gold]，随后对所有敌人造成{Damage:diff()}点伤害。\n每击碎一名敌人的格挡或击杀一名敌人，获得{TorquePower:diff()}层[gold]扭矩[/gold]并将{Cards:diff()}张[gold]齿轮[/gold]加入[gold]手牌[/gold]。"
     ),
     "CHAIN_REACTION": (
         "Chain Reaction", "Deal {Damage:diff()} damage.\n[gold]Exhaust[/gold] ALL [gold]Cogs[/gold] in your [gold]Hand[/gold] and hit an additional time for each.",
         "连锁反应", "造成{Damage:diff()}点伤害。\n[gold]消耗[/gold][gold]手牌[/gold]中所有[gold]齿轮[/gold]，每消耗一张额外攻击1次。"
     ),
     "GYRO_SLASH": (
-        "Gyro Slash", "Deal {Damage:diff()} damage to ALL enemies.\nWhenever you [gold]Upgrade[/gold] a card in combat, return this from your [gold]Discard Pile[/gold] to your [gold]Hand[/gold].",
-        "陀螺回旋斩", "对所有敌人造成{Damage:diff()}点伤害。\n每当你在战斗中[gold]升级[/gold]一张牌，将此牌从[gold]弃牌堆[/gold]放回[gold]手牌[/gold]。"
+        "Gyro Slash", "Deal {Damage:diff()} damage to ALL enemies.\nWhen this consumes [gold]Torque[/gold], regain half of the [gold]Torque[/gold] spent (rounded up).",
+        "陀螺回旋斩", "对所有敌人造成{Damage:diff()}点伤害。\n此牌消耗[gold]扭矩[/gold]时，返还所消耗[gold]扭矩[/gold]的一半（向上取整）。"
     ),
     "SIEGE_ENGINE": (
-        "Siege Engine", "Deal {Damage:diff()} damage.\nCosts 1 less {energyPrefix:energyIcons(1)} for each card [gold]Upgraded[/gold] this combat.",
-        "攻城巨械", "造成{Damage:diff()}点伤害。\n本场战斗中每[gold]升级[/gold]过一张牌，此牌耗能减少1{energyPrefix:energyIcons(1)}。"
+        "Siege Engine", "Deal {Damage:diff()} damage.\nCosts 1 less {energyPrefix:energyIcons(1)} for each card [gold]Upgraded[/gold] this combat. If played at 0 {energyPrefix:energyIcons(1)}, hits ALL enemies.",
+        "攻城巨械", "造成{Damage:diff()}点伤害。\n本场战斗每[gold]升级[/gold]过一张牌，此牌耗能减少1{energyPrefix:energyIcons(1)}；以0费打出时改为攻击所有敌人。"
     ),
     "THERMAL_LANCE": (
-        "Thermal Lance", "Deal {Damage:diff()} damage.\nNext turn, your first Attack is played an additional time.",
-        "热能长枪", "造成{Damage:diff()}点伤害。\n下回合你打出的第一张攻击牌会额外打出一次。"
+        "Thermal Lance", "Deal {Damage:diff()} damage.\nIf this consumed [gold]Torque[/gold], apply {VulnerablePower:diff()} [gold]Vulnerable[/gold] and deal damage equal to the [gold]Torque[/gold] spent to ALL enemies.",
+        "热能长枪", "造成{Damage:diff()}点伤害。\n若消耗了[gold]扭矩[/gold]，给予{VulnerablePower:diff()}层[gold]易伤[/gold]并对所有敌人造成等同于所耗[gold]扭矩[/gold]的伤害。"
     ),
 
     # Rare Skills (8)
     "PROTOTYPE_VAULT": (
-        "Prototype Vault", "Gain {Block:diff()} [gold]Block[/gold].\nWhen [gold]Retained[/gold], increase its [gold]Block[/gold] by {Increase:diff()} this combat.",
-        "原型金库", "获得{Block:diff()}点[gold]格挡[/gold]。\n每次被[gold]保留[/gold]时，本场战斗格挡提高{Increase:diff()}点。"
+        "Prototype Vault", "Gain {CalculatedBlock:diff()} [gold]Block[/gold].\nGains {CalculationExtra:diff()} additional [gold]Block[/gold] for each card [gold]Upgraded[/gold] this combat.",
+        "原型金库", "获得{CalculatedBlock:diff()}点[gold]格挡[/gold]。\n本场战斗每[gold]升级[/gold]过一张牌，额外获得{CalculationExtra:diff()}点[gold]格挡[/gold]。"
     ),
     "MASTER_BLUEPRINT": (
-        "Master Blueprint", "[gold]Upgrade[/gold] ALL cards in your [gold]Draw Pile[/gold], [gold]Hand[/gold], and [gold]Discard Pile[/gold] for the rest of combat.",
-        "总控蓝图", "本场战斗中，[gold]升级[/gold]你的[gold]抽牌堆[/gold]、[gold]手牌[/gold]与[gold]弃牌堆[/gold]中的所有牌。"
+        "Master Blueprint", "[gold]Upgrade[/gold] ALL cards in your [gold]Hand[/gold].\nGain {TorquePower:diff()} [gold]Torque[/gold] for each [gold]Upgraded[/gold] card in your [gold]Hand[/gold] and draw {Cards:diff()} card.",
+        "总控蓝图", "[gold]升级[/gold]你[gold]手牌[/gold]中的所有牌。\n[gold]手牌[/gold]中每有一张[gold]已升级[/gold]的牌，获得{TorquePower:diff()}层[gold]扭矩[/gold]，并抽{Cards:diff()}张牌。"
     ),
     "REVERSE_ENGINEER": (
-        "Reverse Engineer", "Choose a card in your [gold]Hand[/gold].\nAdd {Cards:diff()} [gold]Upgraded[/gold] {Cards:plural:copy|copies} of it into your [gold]Hand[/gold].",
-        "逆向工程", "选择[gold]手牌[/gold]中的一张牌。\n将{Cards:diff()}张它的[gold]已升级[/gold]复制品加入[gold]手牌[/gold]。",
-        "Choose a card to copy and Upgrade.", "选择一张牌复制并升级。"
+        "Reverse Engineer", "If the enemy intends to Attack, apply {WeakPower:diff()} [gold]Weak[/gold] and gain {TorquePower:diff()} [gold]Torque[/gold].\nOtherwise, apply {VulnerablePower:diff()} [gold]Vulnerable[/gold] and [gold]Upgrade[/gold] ALL cards in your [gold]Hand[/gold].",
+        "逆向工程", "若敌人意图攻击，给予{WeakPower:diff()}层[gold]虚弱[/gold]并获得{TorquePower:diff()}层[gold]扭矩[/gold]。\n否则，给予{VulnerablePower:diff()}层[gold]易伤[/gold]并[gold]升级[/gold]你的所有[gold]手牌[/gold]。"
     ),
     "OVERDRIVE": (
-        "Overdrive", "Gain {Energy:energyIcons()} and {TorquePower:diff()} [gold]Torque[/gold].\nDraw {Cards:diff()} {Cards:plural:card|cards}.\nAdd a [gold]Burn[/gold] into your [gold]Discard Pile[/gold].",
-        "超载运转", "获得{Energy:energyIcons()}和{TorquePower:diff()}层[gold]扭矩[/gold]。\n抽{Cards:diff()}张牌。\n将一张[gold]灼伤[/gold]加入你的[gold]弃牌堆[/gold]。"
+        "Overdrive", "Gain {TorquePower:diff()} [gold]Torque[/gold].\nFor the rest of this turn, [gold]Torque[/gold] is not consumed when used.\nAdd a [gold]Burn[/gold] into your [gold]Discard Pile[/gold].",
+        "超载运转", "获得{TorquePower:diff()}层[gold]扭矩[/gold]。\n本回合剩余时间内，[gold]扭矩[/gold]在生效时不再消耗。\n将一张[gold]灼伤[/gold]加入你的[gold]弃牌堆[/gold]。"
     ),
     "CLOCKWORK_RESET": (
-        "Clockwork Reset", "Shuffle your [gold]Discard Pile[/gold] into your [gold]Draw Pile[/gold].\nDraw {Cards:diff()} cards.\nGain {TorquePower:diff()} [gold]Torque[/gold].",
-        "发条重置", "将你的[gold]弃牌堆[/gold]洗入[gold]抽牌堆[/gold]。\n抽{Cards:diff()}张牌。\n获得{TorquePower:diff()}层[gold]扭矩[/gold]。"
+        "Clockwork Reset", "Return up to {Cards:diff()} [gold]Cogs[/gold] from your [gold]Exhaust Pile[/gold] into your [gold]Hand[/gold] [gold]Upgraded[/gold].",
+        "发条重置", "从你的[gold]消耗堆[/gold]中将最多{Cards:diff()}张[gold]齿轮[/gold][gold]升级[/gold]后放回[gold]手牌[/gold]。"
     ),
     "EMERGENCY_BULKHEAD": (
         "Emergency Bulkhead", "Gain [gold]Block[/gold] equal to {CalculationExtra:diff()} times your [gold]Torque[/gold] without consuming it.{InCombat:\n(Gains {CalculatedBlock:diff()} [gold]Block[/gold])|}",
         "紧急隔舱", "获得等同于你[gold]扭矩[/gold]{CalculationExtra:diff()}倍的[gold]格挡[/gold]（不消耗扭矩）。{InCombat:\n（获得{CalculatedBlock:diff()}点[gold]格挡[/gold]）|}"
     ),
     "RETROFIT": (
-        "Retrofit", "Choose a card in your [gold]Hand[/gold].\nIt gains [gold]Replay[/gold] this combat.",
-        "翻新改造", "选择[gold]手牌[/gold]中的一张牌。\n本场战斗中使其获得[gold]重放[/gold]。",
-        "Choose a card to grant Replay.", "选择一张牌赋予重放。"
+        "Retrofit", "Choose a card in your [gold]Hand[/gold].\n[gold]Upgrade[/gold] it and grant it [gold]Replay[/gold] this combat.",
+        "翻新改造", "选择[gold]手牌[/gold]中的一张牌。\n将其[gold]升级[/gold]并在本场战斗中赋予[gold]重放[/gold]。",
+        "Choose a card to Upgrade and grant Replay.", "选择一张牌升级并赋予重放。"
     ),
     "SUPPLY_DROP": (
         "Supply Drop", "ALL players draw {Cards:diff()} cards and [gold]Upgrade[/gold] ALL cards in their [gold]Hand[/gold].",
@@ -426,20 +425,20 @@ CARDS = {
         "产能激增", "每当你在战斗中生成一张牌，[gold]升级[/gold]它并获得{ProductionSurgePower:diff()}点[gold]格挡[/gold]。"
     ),
     "TURBINE": (
-        "Turbine", "Every {Cards:diff()} cards you play, gain {Energy:energyIcons()} and draw 1 card.",
-        "涡轮机", "每打出{Cards:diff()}张牌，获得{Energy:energyIcons()}并抽1张牌。"
+        "Turbine", "Whenever you spend {Threshold:diff()} or more [gold]Torque[/gold] on a single card, gain {Energy:energyIcons()} and draw 1 card.",
+        "涡轮机", "每当你单张牌消耗不少于{Threshold:diff()}层[gold]扭矩[/gold]时，获得{Energy:energyIcons()}并抽1张牌。"
     ),
     "SCRAPYARD": (
-        "Scrapyard", "Whenever a card is [gold]Exhausted[/gold], deal {Damage:diff()} damage to a random enemy and gain {Block:diff()} [gold]Block[/gold].",
-        "废料场", "每当有一张牌被[gold]消耗[/gold]，对一名随机敌人造成{Damage:diff()}点伤害并获得{Block:diff()}点[gold]格挡[/gold]。"
+        "Scrapyard", "Whenever a non-[gold]Cog[/gold] card is [gold]Exhausted[/gold], add {Cards:diff()} [gold]Upgraded {Cards:plural:Cog|Cogs}[/gold] into your [gold]Hand[/gold].\nWhenever a [gold]Cog[/gold] is [gold]Exhausted[/gold], deal {Damage:diff()} damage to ALL enemies.",
+        "废料场", "每当非[gold]齿轮[/gold]牌被[gold]消耗[/gold]，将{Cards:diff()}张[gold]已升级的齿轮[/gold]加入[gold]手牌[/gold]。\n每当[gold]齿轮[/gold]被[gold]消耗[/gold]，对所有敌人造成{Damage:diff()}点伤害。"
     ),
     "PATENT_PENDING": (
-        "Patent Pending", "At the start of your turn, add a random [gold]Upgraded[/gold] Engineer card into your [gold]Hand[/gold]. It costs 1 less {energyPrefix:energyIcons(1)} this turn.",
-        "专利图纸", "在你的回合开始时，将一张随机[gold]已升级[/gold]的工程师牌加入[gold]手牌[/gold]，其本回合耗能减少1{energyPrefix:energyIcons(1)}。"
+        "Patent Pending", "The first time you play an [gold]Upgraded[/gold] card each turn, gain {Energy:energyIcons()} and add {Cards:diff()} [gold]Upgraded Cog[/gold] into your [gold]Hand[/gold].",
+        "专利图纸", "每回合首次打出[gold]已升级[/gold]的牌时，获得{Energy:energyIcons()}并将{Cards:diff()}张[gold]已升级的齿轮[/gold]加入[gold]手牌[/gold]。"
     ),
     "GOVERNOR": (
-        "Governor", "At the start of your turn, reduce the cost of the highest-cost card in your [gold]Hand[/gold] by {GovernorPower:diff()} this turn.",
-        "调速器", "在你的回合开始时，使你[gold]手牌[/gold]中耗能最高的一张牌本回合耗能减少{GovernorPower:diff()}。"
+        "Governor", "At the end of your turn, convert each unspent {energyPrefix:energyIcons(1)} into {GovernorPower:diff()} [gold]Torque[/gold].",
+        "调速器", "在你的回合结束时，每有1点未消耗的{energyPrefix:energyIcons(1)}，获得{GovernorPower:diff()}层[gold]扭矩[/gold]。"
     ),
     "MASTER_ASSEMBLY": (
         "Master Assembly", "Whenever ANY player plays an [gold]Upgraded[/gold] card, ALL players gain {MasterAssemblyPower:diff()} [gold]Torque[/gold].",
@@ -599,10 +598,10 @@ POWERS = {
         "每当你消耗[gold]扭矩[/gold]时，重新获得[blue]{Amount}[/blue]层[gold]扭矩[/gold]。"
     ),
     "PISTON_SHIELD_POWER": (
-        "Piston Shield", "Whenever you gain Block from a card, deal damage to a random enemy.",
-        "Whenever you gain [gold]Block[/gold] from a card, deal [blue]{Amount}[/blue] damage to a random enemy.",
-        "活塞反击", "每当你通过卡牌获得格挡，对一名随机敌人造成伤害。",
-        "每当你通过卡牌获得[gold]格挡[/gold]，对一名随机敌人造成[blue]{Amount}[/blue]点伤害。"
+        "Piston Shield", "Whenever you spend Torque on a Skill, deal damage to ALL enemies.",
+        "Whenever you spend [gold]Torque[/gold] on a Skill, deal [blue]{Amount}[/blue] damage to ALL enemies.",
+        "活塞反击", "每当你通过技能牌消耗扭矩，对所有敌人造成伤害。",
+        "每当你通过技能牌消耗[gold]扭矩[/gold]，对所有敌人造成[blue]{Amount}[/blue]点伤害。"
     ),
     "LUBRICATION_POWER": (
         "Lubrication", "The first time you play a Cog each turn, draw cards.",
@@ -647,28 +646,28 @@ POWERS = {
         "每当你在战斗中生成一张牌，[gold]升级[/gold]它并获得[blue]{Amount}[/blue]点[gold]格挡[/gold]。"
     ),
     "TURBINE_POWER": (
-        "Turbine", "Every few cards you play, gain Energy and draw a card.",
-        "Play [blue]{Amount}[/blue] more {Amount:plural:card|cards} to gain {energyPrefix:energyIcons(1)} and draw [blue]1[/blue] card.",
-        "涡轮机", "每打出若干张牌，获得能量并抽1张牌。",
-        "再打出[blue]{Amount}[/blue]张牌即可获得{energyPrefix:energyIcons(1)}并抽[blue]1[/blue]张牌。"
+        "Turbine", "Whenever you spend enough Torque on a single card, gain Energy and draw a card.",
+        "Whenever you spend [blue]{Amount}[/blue] or more [gold]Torque[/gold] on a single card, gain {energyPrefix:energyIcons(1)} and draw [blue]1[/blue] card.",
+        "涡轮机", "每当你单张牌消耗足够多扭矩时，获得能量并抽牌。",
+        "每当你单张牌消耗不少于[blue]{Amount}[/blue]层[gold]扭矩[/gold]时，获得{energyPrefix:energyIcons(1)}并抽[blue]1[/blue]张牌。"
     ),
     "SCRAPYARD_POWER": (
-        "Scrapyard", "Whenever a card is Exhausted, deal damage to a random enemy and gain Block.",
-        "Whenever a card is [gold]Exhausted[/gold], deal [blue]{Amount}[/blue] damage to a random enemy and gain [gold]Block[/gold].",
-        "废料场", "每当有一张牌被消耗，对一名随机敌人造成伤害并获得格挡。",
-        "每当有一张牌被[gold]消耗[/gold]，对一名随机敌人造成[blue]{Amount}[/blue]点伤害并获得[gold]格挡[/gold]。"
+        "Scrapyard", "Exhausting non-Cogs adds Upgraded Cogs to Hand; exhausting Cogs damages ALL enemies.",
+        "Exhausting non-[gold]Cogs[/gold] adds [gold]Upgraded Cogs[/gold] to your [gold]Hand[/gold]. Exhausting [gold]Cogs[/gold] deals [blue]{Amount}[/blue] damage to ALL enemies.",
+        "废料场", "消耗非齿轮牌生成已升级的齿轮，消耗齿轮对所有敌人造成伤害。",
+        "消耗非[gold]齿轮[/gold]牌时将[gold]已升级的齿轮[/gold]加入手牌；消耗[gold]齿轮[/gold]时对所有敌人造成[blue]{Amount}[/blue]点伤害。"
     ),
     "PATENT_PENDING_POWER": (
-        "Patent Pending", "At the start of your turn, add a random Upgraded Engineer card into your Hand costing 1 less.",
-        "At the start of your turn, add [blue]{Amount}[/blue] random [gold]Upgraded[/gold] Engineer {Amount:plural:card|cards} into your [gold]Hand[/gold] costing [blue]1[/blue] less.",
-        "专利图纸", "在你的回合开始时，将随机已升级的工程师牌加入手牌，其本回合耗能减1。",
-        "在你的回合开始时，将[blue]{Amount}[/blue]张随机[gold]已升级[/gold]的工程师牌加入[gold]手牌[/gold]，其本回合耗能减[blue]1[/blue]。"
+        "Patent Pending", "The first time you play an Upgraded card each turn, gain Energy and add Upgraded Cogs into your Hand.",
+        "The first time you play an [gold]Upgraded[/gold] card each turn, gain [blue]{Amount}[/blue] {energyPrefix:energyIcons(1)} and add [blue]{Amount}[/blue] [gold]Upgraded {Amount:plural:Cog|Cogs}[/gold] into your [gold]Hand[/gold].",
+        "专利图纸", "每回合首次打出已升级的牌时，获得能量并将已升级的齿轮加入手牌。",
+        "每回合首次打出[gold]已升级[/gold]的牌时，获得[blue]{Amount}[/blue]{energyPrefix:energyIcons(1)}并将[blue]{Amount}[/blue]张[gold]已升级的齿轮[/gold]加入[gold]手牌[/gold]。"
     ),
     "GOVERNOR_POWER": (
-        "Governor", "At the start of your turn, reduce the cost of your highest-cost card in Hand.",
-        "At the start of your turn, reduce the cost of the highest-cost card in your [gold]Hand[/gold] by [blue]{Amount}[/blue] this turn.",
-        "调速器", "在你的回合开始时，降低手牌中耗能最高牌的耗能。",
-        "在你的回合开始时，使[gold]手牌[/gold]中耗能最高的一张牌本回合耗能减少[blue]{Amount}[/blue]。"
+        "Governor", "At the end of your turn, convert unspent Energy into Torque.",
+        "At the end of your turn, convert each unspent {energyPrefix:energyIcons(1)} into [blue]{Amount}[/blue] [gold]Torque[/gold].",
+        "调速器", "回合结束时，将未消耗的能量转化为扭矩。",
+        "在你的回合结束时，每有1点未消耗的{energyPrefix:energyIcons(1)}，获得[blue]{Amount}[/blue]层[gold]扭矩[/gold]。"
     ),
     "MASTER_ASSEMBLY_POWER": (
         "Master Assembly", "Whenever ANY player plays an Upgraded card, ALL players gain Torque.",
@@ -676,11 +675,23 @@ POWERS = {
         "联合装配", "每当任意玩家打出已升级的牌，所有玩家获得扭矩。",
         "每当任意玩家打出一张[gold]已升级[/gold]的牌，所有玩家获得[blue]{Amount}[/blue]层[gold]扭矩[/gold]。"
     ),
-    "THERMAL_LANCE_POWER": (
-        "Thermal Lance", "Next turn, your first Attack is played an additional time.",
-        "Your next Attack is played [blue]{Amount}[/blue] additional {Amount:plural:time|times}.",
-        "热能长枪", "下回合你的第一张攻击牌额外打出一次。",
-        "你的下一张攻击牌将额外打出[blue]{Amount}[/blue]次。"
+    "OVERDRIVE_POWER": (
+        "Overdrive", "For the rest of this turn, Torque is not consumed when used.",
+        "For the rest of this turn, [gold]Torque[/gold] is not consumed when used.",
+        "超载运转", "本回合剩余时间内，扭矩在生效时不再消耗。",
+        "本回合剩余时间内，[gold]扭矩[/gold]在生效时不再消耗。"
+    ),
+    "BULKHEAD_POWER": (
+        "Bulkhead", "At the start of your next turn, gain Torque equal to half of your remaining Block.",
+        "At the start of your next turn, gain [gold]Torque[/gold] equal to half of your remaining [gold]Block[/gold] (up to [blue]{Amount}[/blue]).",
+        "防爆舱壁", "下回合开始时，根据剩余格挡获得扭矩。",
+        "下回合开始时，获得等同于剩余[gold]格挡[/gold]一半的[gold]扭矩[/gold]（最多[blue]{Amount}[/blue]层）。"
+    ),
+    "COUNTERWEIGHT_POWER": (
+        "Counterweight", "Your next card this turn costs less Energy.",
+        "Your next card played this turn costs [blue]{Amount}[/blue] less {energyPrefix:energyIcons(1)}.",
+        "配重惯性", "本回合你的下一张牌耗能降低。",
+        "本回合你打出的下一张牌耗能减少[blue]{Amount}[/blue]{energyPrefix:energyIcons(1)}。"
     ),
 }
 

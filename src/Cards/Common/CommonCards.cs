@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
@@ -43,50 +44,60 @@ public sealed class WrenchToss : EngineerCardModel
     }
 }
 
-// 2. Twin Piston: 1E Attack. Deal 4 [5] damage twice.
+// 2. Twin Piston (REDESIGNED): 1E Attack. Deal 5 [7] damage. If you have Torque, hit twice!
 public sealed class TwinPiston : EngineerCardModel
 {
+    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(4m, ValueProp.Move),
-        new HitCountVar(2)
+        new DamageVar(5m, ValueProp.Move)
     };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public TwinPiston() : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
-        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).WithHitCount(DynamicVars.HitCount.IntValue)
+        int hits = EngineerHooks.GetTorqueAmount(Owner.Creature) > 0 ? 2 : 1;
+        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).WithHitCount(hits)
             .FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(1m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
 }
 
-// 3. Prototype Bolt: 1E Attack. Deal 7 [9] damage. Increase this card's damage by 2 [3] this combat.
-public sealed class PrototypeBolt : EngineerCardModel
+// 3. Prototype Bolt (REDESIGNED): 1E Attack. Deal 6 [8] damage. Whenever you Upgrade a card in combat, increase this card's damage by 2 [3] this combat.
+public sealed class PrototypeBolt : EngineerCardModel, IEngineerUpgradeListener
 {
-    private decimal _extraDamageFromPlays;
+    private decimal _extraDamageFromUpgrades;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(7m, ValueProp.Move),
+        new DamageVar(6m, ValueProp.Move),
         new DynamicVar("Increase", 2m)
     };
     public PrototypeBolt() : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
+
+    public Task OnEngineerCardUpgradedInCombat(Player owner, CardModel upgradedCard)
+    {
+        if (owner == Owner)
+        {
+            decimal inc = DynamicVars["Increase"].BaseValue;
+            DynamicVars.Damage.BaseValue += inc;
+            _extraDamageFromUpgrades += inc;
+        }
+        return Task.CompletedTask;
+    }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
-        decimal inc = DynamicVars["Increase"].BaseValue;
-        DynamicVars.Damage.BaseValue += inc;
-        _extraDamageFromPlays += inc;
     }
 
     protected override void AfterDowngraded()
     {
         base.AfterDowngraded();
-        DynamicVars.Damage.BaseValue += _extraDamageFromPlays;
+        DynamicVars.Damage.BaseValue += _extraDamageFromUpgrades;
     }
 
     protected override void OnUpgrade()
@@ -96,57 +107,96 @@ public sealed class PrototypeBolt : EngineerCardModel
     }
 }
 
-// 4. Shrapnel Blast: 1E Attack. Deal 7 [10] damage to ALL enemies.
+// 4. Shrapnel Blast (REDESIGNED): 1E Attack. Deal 6 [8] damage to ALL enemies. Add 1 Cog into your Discard Pile for each enemy hit.
 public sealed class ShrapnelBlast : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(7m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new DamageVar(6m, ValueProp.Move),
+        new CardsVar(1)
+    };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>();
     public ShrapnelBlast() : base(1, CardType.Attack, CardRarity.Common, TargetType.AllEnemies) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
+        int enemyCount = CombatState?.HittableEnemies.Count ?? 0;
+        if (CombatState != null)
+        {
+            await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
+        }
+        if (enemyCount > 0)
+        {
+            await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Discard, enemyCount * DynamicVars.Cards.IntValue);
+        }
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
 }
 
-// 5. Fine Tune: 1E Attack. Deal 7 [10] damage. Upgrade a random card in your Hand.
+// 5. Fine Tune (ENHANCED): 1E Attack. Deal 7 [9] damage. Upgrade a random card in your Hand; if none can be Upgraded, gain 3 [4] Torque.
 public sealed class FineTune : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(7m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new DamageVar(7m, ValueProp.Move),
+        new PowerVar<TorquePower>(3m)
+    };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public FineTune() : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
-        EngineerHooks.UpgradeRandomCardsInHand(Owner, 1, exclude: this);
+        int upgraded = EngineerHooks.UpgradeRandomCardsInHand(Owner, 1, exclude: this);
+        if (upgraded == 0)
+        {
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+        }
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
+    protected override void OnUpgrade()
+    {
+        DynamicVars.Damage.UpgradeValueBy(2m);
+        DynamicVars["TorquePower"].UpgradeValueBy(1m);
+    }
 }
 
-// 6. Hammer Down: 2E Attack. Deal 12 [16] damage. Apply 2 Vulnerable.
+// 6. Hammer Down (REDESIGNED): 2E Attack. Deal 11 [14] damage. If this consumed Torque, apply 2 [3] Vulnerable and regain 2 [3] Torque.
 public sealed class HammerDown : EngineerCardModel
 {
+    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(12m, ValueProp.Move),
-        new PowerVar<VulnerablePower>(2m)
+        new DamageVar(11m, ValueProp.Move),
+        new PowerVar<VulnerablePower>(2m),
+        new PowerVar<TorquePower>(2m)
     };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<VulnerablePower>() };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromPower<TorquePower>(),
+        HoverTipFactory.FromPower<VulnerablePower>()
+    };
     public HammerDown() : base(2, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        bool hadTorque = EngineerHooks.GetTorqueAmount(Owner.Creature) > 0;
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
-        await PowerCmd.Apply<VulnerablePower>(choiceContext, cardPlay.Target, DynamicVars.Vulnerable.BaseValue, Owner.Creature, this);
+        if (hadTorque)
+        {
+            await PowerCmd.Apply<VulnerablePower>(choiceContext, cardPlay.Target, DynamicVars.Vulnerable.BaseValue, Owner.Creature, this);
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+        }
     }
 
     protected override void OnUpgrade()
     {
-        DynamicVars.Damage.UpgradeValueBy(4m);
+        DynamicVars.Damage.UpgradeValueBy(3m);
+        DynamicVars.Vulnerable.UpgradeValueBy(1m);
+        DynamicVars["TorquePower"].UpgradeValueBy(1m);
     }
 }
 
@@ -246,44 +296,62 @@ public sealed class HeavyWrench : EngineerCardModel
     }
 }
 
-// 11. Quick Patch: 1E Attack. Deal 5 [7] damage. Gain 4 [6] Block. (Double-dips Torque!)
+// 11. Quick Patch (REDESIGNED): 1E Attack. Deal 5 [7] damage. Gain 3 [4] Block + 2 [3] per other Upgraded card in your Hand.
 public sealed class QuickPatch : EngineerCardModel
 {
     public override bool GainsBlock => true;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(5m, ValueProp.Move),
-        new BlockVar(4m, ValueProp.Move)
+        new CalculationBaseVar(3m),
+        new CalculationExtraVar(2m),
+        new CalculatedBlockVar(ValueProp.Move).WithMultiplier((CardModel card, Creature? _) => EngineerHooks.GetUpgradedCardsInHand(card.Owner, exclude: card))
     };
     public QuickPatch() : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
-        await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
+        decimal blk = DynamicVars.CalculatedBlock.Calculate(cardPlay.Target);
+        await CreatureCmd.GainBlock(Owner.Creature, blk, ValueProp.Move, cardPlay);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
     }
 
     protected override void OnUpgrade()
     {
         DynamicVars.Damage.UpgradeValueBy(2m);
-        DynamicVars.Block.UpgradeValueBy(2m);
+        DynamicVars.CalculationBase.UpgradeValueBy(1m);
+        DynamicVars.CalculationExtra.UpgradeValueBy(1m);
     }
 }
 
-// 12. Iron Plating: 1E Skill. Gain 8 [11] Block.
+// 12. Iron Plating (REDESIGNED): 1E Skill. Gain 7 [9] Block. Upgrade a random Skill in your Hand (if none, gain 2 [3] Torque).
 public sealed class IronPlating : EngineerCardModel
 {
     public override bool GainsBlock => true;
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new BlockVar(8m, ValueProp.Move) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new BlockVar(7m, ValueProp.Move),
+        new PowerVar<TorquePower>(2m)
+    };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public IronPlating() : base(1, CardType.Skill, CardRarity.Common, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
+        int upg = EngineerHooks.UpgradeRandomCardsInHand(Owner, 1, exclude: this, predicate: c => c.Type == CardType.Skill);
+        if (upg == 0)
+        {
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+        }
     }
 
-    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(3m);
+    protected override void OnUpgrade()
+    {
+        DynamicVars.Block.UpgradeValueBy(2m);
+        DynamicVars["TorquePower"].UpgradeValueBy(1m);
+    }
 }
 
 // 13. Wind Up: 1E Skill. Gain 5 [7] Block. Gain 2 [3] Torque.
@@ -348,33 +416,44 @@ public sealed class Drafting : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars["Upgrades"].UpgradeValueBy(1m);
 }
 
-// 16. Safety Valve: 1E Skill. Gain 5 [7] Block. Apply 1 [2] Weak.
+// 16. Safety Valve (REDESIGNED): 1E Skill. Gain 6 [9] Block. If this consumed Torque, apply 1 [2] Weak to ALL enemies and add 1 Cog into your Hand.
 public sealed class SafetyValve : EngineerCardModel
 {
     public override bool GainsBlock => true;
+    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new BlockVar(5m, ValueProp.Move),
-        new PowerVar<WeakPower>(1m)
+        new BlockVar(6m, ValueProp.Move),
+        new PowerVar<WeakPower>(1m),
+        new CardsVar(1)
     };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<WeakPower>() };
-    public SafetyValve() : base(1, CardType.Skill, CardRarity.Common, TargetType.AnyEnemy) { }
+    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
+        HoverTipFactory.FromCardWithCardHoverTips<Cog>().Concat(new[]
+        {
+            HoverTipFactory.FromPower<TorquePower>(),
+            HoverTipFactory.FromPower<WeakPower>()
+        });
+    public SafetyValve() : base(1, CardType.Skill, CardRarity.Common, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        bool hadTorque = EngineerHooks.GetTorqueAmount(Owner.Creature) > 0;
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
-        await PowerCmd.Apply<WeakPower>(choiceContext, cardPlay.Target, DynamicVars.Weak.BaseValue, Owner.Creature, this);
+        if (hadTorque && CombatState != null)
+        {
+            await PowerCmd.Apply<WeakPower>(choiceContext, CombatState.HittableEnemies.ToList(), DynamicVars.Weak.BaseValue, Owner.Creature, this);
+            await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Hand, DynamicVars.Cards.IntValue);
+        }
     }
 
     protected override void OnUpgrade()
     {
-        DynamicVars.Block.UpgradeValueBy(2m);
+        DynamicVars.Block.UpgradeValueBy(3m);
         DynamicVars.Weak.UpgradeValueBy(1m);
     }
 }
 
-// 17. Clamp: 1E Skill. Gain 6 [9] Block. Retain a card in your Hand this turn.
+// 17. Clamp (REDESIGNED): 1E Skill. Gain 6 [8] Block. Choose a card in your Hand: Retain it this turn and Upgrade it.
 public sealed class Clamp : EngineerCardModel
 {
     public override bool GainsBlock => true;
@@ -386,14 +465,18 @@ public sealed class Clamp : EngineerCardModel
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
         var prefs = new CardSelectorPrefs(SelectionScreenPrompt, 1);
-        CardModel? picked = (await CardSelectCmd.FromHand(choiceContext, Owner, prefs, c => !c.ShouldRetainThisTurn, this)).FirstOrDefault();
+        CardModel? picked = (await CardSelectCmd.FromHand(choiceContext, Owner, prefs, null, this)).FirstOrDefault();
         if (picked != null)
         {
             CardCmd.ApplySingleTurnRetain(picked);
+            if (picked.IsUpgradable)
+            {
+                CardCmd.Upgrade(picked);
+            }
         }
     }
 
-    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(3m);
+    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(2m);
 }
 
 // 18. Oil Slick: 0E Skill. Gain 3 [4] Block. Gain 1 [2] Torque.

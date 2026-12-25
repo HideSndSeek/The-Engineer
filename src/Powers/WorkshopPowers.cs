@@ -8,14 +8,12 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
-using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
 using TheEngineer.Cards.BasicAndAncient;
-using TheEngineer.Character;
 using TheEngineer.Core;
 
 namespace TheEngineer.Powers;
@@ -40,7 +38,7 @@ public sealed class PerpetualEnginePower : EngineerPowerModel
     }
 }
 
-// Next Turn Torque (from Pressure Lock)
+// Next Turn Torque (from Pressure Lock & Torque Converter)
 public sealed class NextTurnTorquePower : EngineerPowerModel
 {
     public override PowerType Type => PowerType.Buff;
@@ -53,6 +51,81 @@ public sealed class NextTurnTorquePower : EngineerPowerModel
         Flash();
         await EngineerHooks.GainTorque(choiceContext, Owner, Amount, Owner, null);
         await PowerCmd.Remove(this);
+    }
+}
+
+// Overdrive: For the rest of this turn, Torque is not consumed when used.
+public sealed class OverdrivePower : EngineerPowerModel
+{
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Single;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
+
+    public override async Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (side == CombatSide.Player)
+        {
+            await PowerCmd.Remove(this);
+        }
+    }
+}
+
+// Bulkhead: At the start of your next turn, gain Torque equal to half of your remaining Block (up to X).
+public sealed class BulkheadPower : EngineerPowerModel
+{
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Counter;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.Static(StaticHoverTip.Block),
+        HoverTipFactory.FromPower<TorquePower>()
+    };
+
+    public override async Task BeforeSideTurnStart(PlayerChoiceContext choiceContext, CombatSide side, IReadOnlyList<Creature> participants, ICombatState combatState)
+    {
+        if (side != CombatSide.Player) return;
+        int leftover = Owner.Block;
+        int gain = Math.Min(Amount, (leftover + 1) / 2);
+        if (gain > 0)
+        {
+            Flash();
+            await EngineerHooks.GainTorque(choiceContext, Owner, gain, Owner, null);
+        }
+        await PowerCmd.Remove(this);
+    }
+}
+
+// Counterweight: Your next card played this turn costs X less Energy.
+public sealed class CounterweightPower : EngineerPowerModel
+{
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Counter;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.ForEnergy(this) };
+
+    public override bool TryModifyEnergyCostInCombat(CardModel card, decimal originalCost, out decimal modifiedCost)
+    {
+        if (card.Owner.Creature == Owner && !card.EnergyCost.CostsX && originalCost > 0m)
+        {
+            modifiedCost = Math.Max(0m, originalCost - Amount);
+            return true;
+        }
+        modifiedCost = originalCost;
+        return false;
+    }
+
+    public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner.Creature != Owner) return;
+        Flash();
+        await PowerCmd.Remove(this);
+    }
+
+    public override async Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (side == CombatSide.Player)
+        {
+            await PowerCmd.Remove(this);
+        }
     }
 }
 
@@ -168,20 +241,21 @@ public sealed class RatchetPower : EngineerPowerModel, IEngineerTorqueSpentListe
     }
 }
 
-// Piston Shield: Whenever you gain Block from a card, deal X damage to a random enemy.
-public sealed class PistonShieldPower : EngineerPowerModel
+// Piston Shield (REDESIGNED): Whenever you spend Torque on a Skill, deal X damage to ALL enemies.
+public sealed class PistonShieldPower : EngineerPowerModel, IEngineerTorqueSpentListener
 {
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.Static(StaticHoverTip.Block) };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
 
-    public override async Task AfterBlockGained(Creature creature, decimal amount, ValueProp props, CardModel? cardSource)
+    public async Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent)
     {
-        if (creature != Owner || amount <= 0m || cardSource == null || CombatState == null || Owner.Player == null) return;
-        Creature? target = Owner.Player.RunState.Rng.CombatTargets.NextItem(CombatState.HittableEnemies);
-        if (target == null) return;
+        if (owner != Owner.Player || CombatState == null) return;
+        CardModel? src = EngineerHooks.GetTracker(CombatState, owner).LastTorqueSpentCard;
+        if (src == null || src.Type != CardType.Skill) return;
+        if (!CombatState.HittableEnemies.Any()) return;
         Flash();
-        await CreatureCmd.Damage(new ThrowingPlayerChoiceContext(), target, Amount, ValueProp.Unpowered, Owner);
+        await CreatureCmd.Damage(choiceContext, CombatState.HittableEnemies.ToList(), Amount, ValueProp.Unpowered, Owner);
     }
 }
 
@@ -327,106 +401,99 @@ public sealed class ProductionSurgePower : EngineerPowerModel
     }
 }
 
-// Turbine: Every X (6 base / 5 upgraded, tracked via threshold) cards you play, gain [E] and draw 1 card.
-public sealed class TurbinePower : EngineerPowerModel
+// Turbine (REDESIGNED): Whenever you spend Threshold (6 / 4+) or more Torque on a single card, gain [E] and draw 1 card.
+public sealed class TurbinePower : EngineerPowerModel, IEngineerTorqueSpentListener
 {
-    private class Data { public int counter; }
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
     public int Threshold { get; set; } = 6;
-    public override int DisplayAmount => Math.Max(1, Threshold - GetInternalData<Data>().counter % Threshold);
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.ForEnergy(this) };
-    protected override object InitInternalData() => new Data();
-
-    public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    public override int DisplayAmount => Threshold;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
-        if (cardPlay.Card.Owner.Creature != Owner || Owner.Player == null) return;
-        Data data = GetInternalData<Data>();
-        data.counter++;
-        if (data.counter >= Threshold)
+        HoverTipFactory.FromPower<TorquePower>(),
+        HoverTipFactory.ForEnergy(this)
+    };
+
+    public async Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent)
+    {
+        if (owner != Owner.Player || amountSpent < Threshold) return;
+        Flash();
+        await PlayerCmd.GainEnergy(Amount, owner);
+        for (int i = 0; i < Amount; i++)
         {
-            data.counter = 0;
-            Flash();
-            await PlayerCmd.GainEnergy(Amount, Owner.Player);
-            for (int i = 0; i < Amount; i++)
-            {
-                await CardPileCmd.Draw(choiceContext, Owner.Player);
-            }
+            await CardPileCmd.Draw(choiceContext, owner);
         }
-        InvokeDisplayAmountChanged();
     }
 }
 
-// Scrapyard: Whenever a card is Exhausted, deal X damage to a random enemy and gain Y Block.
+// Scrapyard (REDESIGNED): Non-Cog Exhaust -> add CogCount Upgraded Cogs to Hand; Cog Exhaust -> deal Amount damage to ALL enemies.
 public sealed class ScrapyardPower : EngineerPowerModel
 {
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
-    public int BlockAmount { get; set; } = 2;
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.Static(StaticHoverTip.Block) };
+    public int CogCount { get; set; } = 1;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>(upgrade: true);
 
     public override async Task AfterCardExhausted(PlayerChoiceContext choiceContext, CardModel card, bool causedByEthereal)
     {
         if (card.Owner.Creature != Owner || CombatState == null || Owner.Player == null) return;
         Flash();
-        Creature? target = Owner.Player.RunState.Rng.CombatTargets.NextItem(CombatState.HittableEnemies);
-        if (target != null)
+        if (card is Cog)
         {
-            await CreatureCmd.Damage(choiceContext, target, Amount, ValueProp.Unpowered, Owner);
-        }
-        await CreatureCmd.GainBlock(Owner, BlockAmount, ValueProp.Unpowered, null);
-    }
-}
-
-// Patent Pending: At the start of your turn, add X random Upgraded Engineer cards into your Hand. They cost 1 less [E] this turn.
-public sealed class PatentPendingPower : EngineerPowerModel
-{
-    public override PowerType Type => PowerType.Buff;
-    public override PowerStackType StackType => PowerStackType.Counter;
-
-    public override async Task BeforeHandDraw(Player player, PlayerChoiceContext choiceContext, ICombatState combatState)
-    {
-        if (player != Owner.Player) return;
-        Flash();
-        var pool = ModelDb.CardPool<EngineerCardPool>().GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint)
-            .Where(c => c.Rarity != CardRarity.Basic && c.Rarity != CardRarity.Ancient && c.CanBeGeneratedInCombat);
-        for (int i = 0; i < Amount; i++)
-        {
-            CardModel? card = CardFactory.GetDistinctForCombat(player, pool, 1, player.RunState.Rng.CombatCardGeneration).FirstOrDefault();
-            if (card != null)
+            if (CombatState.HittableEnemies.Any())
             {
-                if (card.IsUpgradable) CardCmd.Upgrade(card);
-                if (!card.EnergyCost.CostsX)
-                {
-                    int cur = card.EnergyCost.GetWithModifiers(CostModifiers.Local);
-                    card.EnergyCost.SetThisTurnOrUntilPlayed(Math.Max(0, cur - 1));
-                }
-                await CardPileCmd.AddGeneratedCardToCombat(card, PileType.Hand, player);
+                await CreatureCmd.Damage(choiceContext, CombatState.HittableEnemies.ToList(), Amount, ValueProp.Unpowered, Owner);
             }
         }
+        else
+        {
+            await EngineerHooks.CreateCogs(Owner.Player, CombatState, PileType.Hand, CogCount, upgraded: true);
+        }
     }
 }
 
-// Governor: At the start of your turn, reduce the cost of the highest-cost card in your Hand by X this turn.
+// Patent Pending (REDESIGNED): The first time you play an Upgraded card each turn, gain [E] and add an Upgraded Cog into your Hand.
+public sealed class PatentPendingPower : EngineerPowerModel
+{
+    private class Data { public int lastTurnTriggered = -1; }
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Counter;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
+        HoverTipFactory.FromCardWithCardHoverTips<Cog>(upgrade: true).Concat(new[] { HoverTipFactory.ForEnergy(this) });
+    protected override object InitInternalData() => new Data();
+
+    public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner.Creature != Owner || !cardPlay.Card.IsUpgraded || CombatState == null || Owner.Player == null) return;
+        Data data = GetInternalData<Data>();
+        if (data.lastTurnTriggered == CombatState.RoundNumber) return;
+        data.lastTurnTriggered = CombatState.RoundNumber;
+        Flash();
+        await PlayerCmd.GainEnergy(Amount, Owner.Player);
+        await EngineerHooks.CreateCogs(Owner.Player, CombatState, PileType.Hand, Amount, upgraded: true);
+    }
+}
+
+// Governor (REDESIGNED): At the end of your turn, convert each unspent [E] into X Torque.
 public sealed class GovernorPower : EngineerPowerModel
 {
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
-
-    public override Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
-        if (player != Owner.Player) return Task.CompletedTask;
-        CardModel? highest = PileType.Hand.GetPile(player).Cards
-            .Where(c => !c.EnergyCost.CostsX && c.EnergyCost.GetWithModifiers(CostModifiers.Local) > 0)
-            .OrderByDescending(c => c.EnergyCost.GetWithModifiers(CostModifiers.Local))
-            .FirstOrDefault();
-        if (highest != null)
+        HoverTipFactory.ForEnergy(this),
+        HoverTipFactory.FromPower<TorquePower>()
+    };
+
+    public override async Task BeforeSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (side != CombatSide.Player || Owner.Player?.PlayerCombatState == null) return;
+        int unspent = Owner.Player.PlayerCombatState.Energy;
+        if (unspent > 0)
         {
             Flash();
-            int cur = highest.EnergyCost.GetWithModifiers(CostModifiers.Local);
-            highest.EnergyCost.SetThisTurnOrUntilPlayed(Math.Max(0, cur - Amount));
+            await EngineerHooks.GainTorque(choiceContext, Owner, unspent * Amount, Owner, null);
         }
-        return Task.CompletedTask;
     }
 }
 
@@ -444,44 +511,6 @@ public sealed class MasterAssemblyPower : EngineerPowerModel
         foreach (Creature ally in CombatState.PlayerCreatures.Where(c => c.IsAlive).ToList())
         {
             await EngineerHooks.GainTorque(choiceContext, ally, Amount, Owner, null);
-        }
-    }
-}
-
-// Thermal Lance: Your first Attack next turn is played an additional time.
-public sealed class ThermalLancePower : EngineerPowerModel
-{
-    private class Data { public bool activeThisTurn; }
-    public override PowerType Type => PowerType.Buff;
-    public override PowerStackType StackType => PowerStackType.Counter;
-    protected override object InitInternalData() => new Data();
-
-    public override Task AfterSideTurnStart(CombatSide side, IReadOnlyList<Creature> participants, ICombatState combatState)
-    {
-        if (side == CombatSide.Player)
-        {
-            GetInternalData<Data>().activeThisTurn = true;
-        }
-        return Task.CompletedTask;
-    }
-
-    public override int ModifyCardPlayCount(CardModel card, Creature? target, int playCount)
-    {
-        Data data = GetInternalData<Data>();
-        if (data.activeThisTurn && card.Owner.Creature == Owner && card.Type == CardType.Attack)
-        {
-            return playCount + Amount;
-        }
-        return playCount;
-    }
-
-    public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
-    {
-        Data data = GetInternalData<Data>();
-        if (data.activeThisTurn && cardPlay.Card.Owner.Creature == Owner && cardPlay.Card.Type == CardType.Attack)
-        {
-            Flash();
-            await PowerCmd.Remove(this);
         }
     }
 }

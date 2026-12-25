@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.MonsterMoves.Intents;
 using TheEngineer.Cards.BasicAndAncient;
 using TheEngineer.Powers;
 
@@ -31,6 +32,7 @@ public sealed class EngineerCombatTracker
     public int CogsPlayedThisCombat { get; set; }
     public int TorqueSpentThisTurn { get; set; }
     public bool PlayedUpgradedCardThisTurn { get; set; }
+    public CardModel? LastTorqueSpentCard { get; set; }
     public int CurrentTurn { get; set; } = -1;
 
     public void EnsureTurn(int roundNumber)
@@ -40,6 +42,7 @@ public sealed class EngineerCombatTracker
             CurrentTurn = roundNumber;
             TorqueSpentThisTurn = 0;
             PlayedUpgradedCardThisTurn = false;
+            LastTorqueSpentCard = null;
         }
     }
 }
@@ -77,6 +80,13 @@ public static class EngineerHooks
     public static bool HasPlayedUpgradedCardThisTurn(ICombatState? combatState, Player? player)
     {
         return GetTracker(combatState, player).PlayedUpgradedCardThisTurn;
+    }
+
+    public static bool DoesEnemyIntendAttack(Creature? target)
+    {
+        var intents = target?.Monster?.NextMove?.Intents;
+        if (intents == null) return false;
+        return intents.Any(i => i.IntentType == IntentType.Attack || i.IntentType == IntentType.DeathBlow);
     }
 
     public static int GetCogsInExhaustPile(Player? player)
@@ -146,20 +156,24 @@ public static class EngineerHooks
         return cogs;
     }
 
-    public static void UpgradeRandomCardsInHand(Player owner, int count, CardModel? exclude = null)
+    public static int UpgradeRandomCardsInHand(Player owner, int count, CardModel? exclude = null, Func<CardModel, bool>? predicate = null)
     {
         var candidates = PileType.Hand.GetPile(owner).Cards
-            .Where(c => c != exclude && c.IsUpgradable)
+            .Where(c => c != exclude && c.IsUpgradable && (predicate == null || predicate(c)))
             .ToList();
+        int upgraded = 0;
         for (int i = 0; i < count && candidates.Count > 0; i++)
         {
-            CardModel picked = owner.RunState.Rng.CombatCardSelection.NextItem(candidates);
+            CardModel? picked = owner.RunState.Rng.CombatCardSelection.NextItem(candidates);
+            if (picked == null) break;
             candidates.Remove(picked);
             CardCmd.Upgrade(picked);
+            upgraded++;
         }
+        return upgraded;
     }
 
-    public static void UpgradeAllCardsInHand(Player owner, CardModel? exclude = null)
+    public static int UpgradeAllCardsInHand(Player owner, CardModel? exclude = null)
     {
         var candidates = PileType.Hand.GetPile(owner).Cards
             .Where(c => c != exclude && c.IsUpgradable)
@@ -168,6 +182,7 @@ public static class EngineerHooks
         {
             CardCmd.Upgrade(card);
         }
+        return candidates.Count;
     }
 
     public static void OnCardUpgradedInCombatSync(CardModel card)
@@ -182,7 +197,6 @@ public static class EngineerHooks
         {
             return;
         }
-        // Only trigger for combat piles (not master Deck out of combat)
         if (card.Pile != null && card.Pile.Type == PileType.Deck)
         {
             return;
@@ -191,7 +205,6 @@ public static class EngineerHooks
         var tracker = GetTracker(combatState, owner);
         tracker.UpgradesThisCombat++;
 
-        // Dispatch async listeners safely on the combat task loop
         _ = DispatchUpgradeListenersAsync(owner, combatState, card);
     }
 
@@ -199,7 +212,6 @@ public static class EngineerHooks
     {
         try
         {
-            // Powers on owner
             foreach (PowerModel power in owner.Creature.Powers.ToList())
             {
                 if (power is IEngineerUpgradeListener listener)
@@ -207,7 +219,6 @@ public static class EngineerHooks
                     await listener.OnEngineerCardUpgradedInCombat(owner, card);
                 }
             }
-            // Relics on owner
             foreach (RelicModel relic in owner.Relics.ToList())
             {
                 if (relic is IEngineerUpgradeListener listener)
@@ -215,7 +226,6 @@ public static class EngineerHooks
                     await listener.OnEngineerCardUpgradedInCombat(owner, card);
                 }
             }
-            // Cards listening in combat piles (e.g., GyroSlash in discard, SiegeEngine cost updates)
             if (owner.PlayerCombatState != null)
             {
                 foreach (CardModel combatCard in owner.PlayerCombatState.AllCards.ToList())
@@ -233,7 +243,7 @@ public static class EngineerHooks
         }
     }
 
-    public static async Task NotifyTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent)
+    public static async Task NotifyTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent, CardModel? cardSource = null)
     {
         if (amountSpent <= 0 || owner.Creature.CombatState == null)
         {
@@ -241,6 +251,7 @@ public static class EngineerHooks
         }
         var tracker = GetTracker(owner.Creature.CombatState, owner);
         tracker.TorqueSpentThisTurn += amountSpent;
+        tracker.LastTorqueSpentCard = cardSource;
 
         foreach (PowerModel power in owner.Creature.Powers.ToList())
         {
@@ -254,6 +265,16 @@ public static class EngineerHooks
             if (relic is IEngineerTorqueSpentListener listener)
             {
                 await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent);
+            }
+        }
+        if (owner.PlayerCombatState != null)
+        {
+            foreach (CardModel combatCard in owner.PlayerCombatState.AllCards.ToList())
+            {
+                if (combatCard is IEngineerTorqueSpentListener listener)
+                {
+                    await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent);
+                }
             }
         }
     }

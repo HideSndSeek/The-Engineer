@@ -140,9 +140,10 @@ public sealed class TorquePower : EngineerPowerModel
             return;
         }
 
-        // Perpetual Engine prevents Torque consumption!
+        // Perpetual Engine and Overdrive prevent Torque consumption!
         bool perpetual = Owner.HasPower<PerpetualEnginePower>();
-        if (!perpetual)
+        bool overdrive = Owner.HasPower<OverdrivePower>();
+        if (!perpetual && !overdrive)
         {
             int toRemove = System.Math.Min(spent, Amount);
             if (toRemove > 0)
@@ -153,11 +154,12 @@ public sealed class TorquePower : EngineerPowerModel
         else
         {
             Owner.GetPower<PerpetualEnginePower>()?.FlashExternal();
+            Owner.GetPower<OverdrivePower>()?.FlashExternal();
         }
 
         if (Owner.Player != null)
         {
-            await EngineerHooks.NotifyTorqueSpent(choiceContext, Owner.Player, spent);
+            await EngineerHooks.NotifyTorqueSpent(choiceContext, Owner.Player, spent, cardPlay.Card);
         }
     }
 }
