@@ -56,7 +56,11 @@ internal static class EngineerTextureCache
         }
         if (Cache.TryGetValue(path, out var existing))
         {
-            return existing;
+            if (existing == null || GodotObject.IsInstanceValid(existing))
+            {
+                return existing;
+            }
+            Cache.Remove(path);
         }
         Texture2D? tex = null;
         try
@@ -1092,7 +1096,7 @@ internal static class EngineerCardLibraryPatch
 
             if (updateMethod != null)
             {
-                filter.Connect("Toggled", Callable.From((NCardPoolFilter f) => updateMethod.Invoke(__instance, new object[] { f })));
+                filter.Connect("Toggled", Callable.From((NCardPoolFilter f) => { updateMethod.Invoke(__instance, new object[] { f }); }));
             }
             if (lastHoveredField != null)
             {

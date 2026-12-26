@@ -189,8 +189,17 @@ public static class EngineerVisualsAnimator
     private static readonly Dictionary<Creature, NCreatureVisuals> CombatCreatureMap = new();
 
     private static CanvasItemMaterial? _additiveMat;
-    private static CanvasItemMaterial AdditiveMaterial =>
-        _additiveMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+    private static CanvasItemMaterial AdditiveMaterial
+    {
+        get
+        {
+            if (_additiveMat == null || !GodotObject.IsInstanceValid(_additiveMat))
+            {
+                _additiveMat = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+            }
+            return _additiveMat;
+        }
+    }
 
     private static Texture2D? LoadExprTexture(ExprKind kind) => kind switch
     {

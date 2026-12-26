@@ -1,14 +1,22 @@
 shader_type canvas_item;
 
-// Zero-blur crisp anime shader for The Engineer's 11-part articulated rig.
+// Zero-blur crisp anime shader for The Engineer's articulated rig.
 // NO UV warping -> 100% razor-sharp ink lines at every animation frame!
-// Includes subtle 4-tap unsharp edge clarity + Torque rim + Campfire flicker + Hit flash + Death desaturate.
+// FIXED Godot 4 COLOR handling: use varying v_modulate from vertex() instead of
+// multiplying base_col * COLOR (which squared RGB^2 and darkened combat sprites!).
 uniform float sharpness : hint_range(0.0, 0.5) = 0.20;
+uniform float brightness : hint_range(0.8, 1.35) = 1.06;
 uniform float torque_glow : hint_range(0.0, 1.0) = 0.0;
 uniform float campfire_glow : hint_range(0.0, 1.0) = 0.0;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0, 0.88, 0.96, 1.0);
 uniform float desaturate : hint_range(0.0, 1.0) = 0.0;
+
+varying vec4 v_modulate;
+
+void vertex() {
+    v_modulate = COLOR;
+}
 
 void fragment() {
     vec4 base_col = texture(TEXTURE, UV);
@@ -27,6 +35,9 @@ void fragment() {
                 base_col.rgb = clamp(base_col.rgb + (base_col.rgb - avg) * sharpness, 0.0, 1.0);
             }
         }
+
+        // Gentle combat stage illumination boost so anime colors pop cleanly in dark StS2 arenas
+        base_col.rgb = clamp(base_col.rgb * brightness, 0.0, 1.0);
 
         // 2. High Torque subtle amethyst-gold shimmer sheen (ZERO blue)
         if (torque_glow > 0.02) {
@@ -54,5 +65,5 @@ void fragment() {
         }
     }
 
-    COLOR = base_col * COLOR;
+    COLOR = base_col * v_modulate;
 }

@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Godot;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.TestSupport;
@@ -14,20 +17,49 @@ namespace TheEngineer.Core;
 /// Dedicated anime clockwork card VFX system for The Engineer (strict zero-blue amethyst-plum /
 /// sakura-pink / champagne-gold palette, modeled on vanilla StS2 Regent / Defect / Ironclad signature VFX).
 /// All VFX nodes spawn strictly at z_index = 0 inside NCombatRoom.CombatVfxContainer and auto-free.
+/// Every public entrypoint is wrapped in SafePlay + NoInlining isolation so a VFX or cross-version
+/// runtime issue can NEVER throw out of CardModel.OnPlay or softlock combat!
 /// </summary>
 public static class EngineerCardVfx
 {
     private static CanvasItemMaterial? _addMat;
-    private static CanvasItemMaterial Additive =>
-        _addMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+
+    private static CanvasItemMaterial Additive
+    {
+        get
+        {
+            if (_addMat == null || !GodotObject.IsInstanceValid(_addMat))
+            {
+                _addMat = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+            }
+            return _addMat;
+        }
+    }
+
+    private static void SafePlay(string name, Action impl)
+    {
+        try
+        {
+            if (TestMode.IsOn) return;
+            if (!NGame.IsMainThread())
+            {
+                Callable.From(() => SafePlay(name, impl)).CallDeferred();
+                return;
+            }
+            impl();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Card VFX '{name}' safely skipped: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
 
     private static Control? GetVfxContainer()
     {
-        if (TestMode.IsOn) return null;
         NCombatRoom? room = NCombatRoom.Instance;
         if (room == null || !GodotObject.IsInstanceValid(room)) return null;
         Control? container = room.CombatVfxContainer;
-        return container != null && GodotObject.IsInstanceValid(container) ? container : null;
+        return container != null && GodotObject.IsInstanceValid(container) && container.IsInsideTree() ? container : null;
     }
 
     private static Vector2? GetCreatureCenter(Creature? creature, Control container)
@@ -35,18 +67,54 @@ public static class EngineerCardVfx
         if (creature == null) return null;
         NCreature? node = NCombatRoom.Instance?.GetCreatureNode(creature);
         if (node == null || !GodotObject.IsInstanceValid(node)) return null;
-        Vector2 globalPos = node.VfxSpawnPosition;
+        Vector2 globalPos;
+        if (node.Visuals != null
+            && GodotObject.IsInstanceValid(node.Visuals)
+            && node.Visuals.VfxSpawnPosition != null
+            && GodotObject.IsInstanceValid(node.Visuals.VfxSpawnPosition))
+        {
+            globalPos = node.VfxSpawnPosition;
+        }
+        else
+        {
+            globalPos = node.GlobalPosition + new Vector2(0f, -80f);
+        }
         return container.GetGlobalTransformWithCanvas().AffineInverse() * globalPos;
     }
 
     private static void TryPlaySfx(string eventPath)
     {
-        if (TestMode.IsOn || string.IsNullOrEmpty(eventPath)) return;
+        if (string.IsNullOrEmpty(eventPath)) return;
         try { SfxCmd.Play(eventPath); } catch { }
     }
 
+    private static Tween? AttachAndCreateTween(Node parent, Node child)
+    {
+        if (!GodotObject.IsInstanceValid(parent) || !parent.IsInsideTree())
+        {
+            child.QueueFree();
+            return null;
+        }
+        parent.AddChild(child);
+        if (!child.IsInsideTree())
+        {
+            child.QueueFree();
+            return null;
+        }
+        return child.CreateTween();
+    }
+
+    private static Callable SafeCallback(Action body) =>
+        Callable.From(() =>
+        {
+            try { body(); }
+            catch (Exception ex) { Log.Warn($"[TheEngineer] VFX callback skipped: {ex.Message}"); }
+        });
+
     private static void SpawnCogSparks(Node parent, Vector2 pos, int cogCount, int sparkCount, float vel = 290f)
     {
+        if (!GodotObject.IsInstanceValid(parent) || !parent.IsInsideTree()) return;
+
         Texture2D? cogTex = EngineerTextureCache.Load("res://images/vfx/engineer/eng_vfx_cog_particle.png");
         if (cogTex != null && cogCount > 0)
         {
@@ -63,11 +131,13 @@ public static class EngineerCardVfx
                 AngularVelocityMin = -420f, AngularVelocityMax = 420f,
                 ScaleAmountMin = 0.14f, ScaleAmountMax = 0.28f, ColorRamp = grad
             };
-            parent.AddChild(p);
-            p.Emitting = true;
-            Tween t = p.CreateTween();
-            t.TweenInterval(1.0);
-            t.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+            Tween? t = AttachAndCreateTween(parent, p);
+            if (t != null)
+            {
+                p.Emitting = true;
+                t.TweenInterval(1.0);
+                t.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+            }
         }
 
         Texture2D? sparkTex = EngineerTextureCache.Load("res://images/vfx/characters/regent_sparkle.png");
@@ -87,16 +157,19 @@ public static class EngineerCardVfx
                 AngularVelocityMin = -240f, AngularVelocityMax = 240f,
                 ScaleAmountMin = 0.06f, ScaleAmountMax = 0.18f, ColorRamp = grad
             };
-            parent.AddChild(p);
-            p.Emitting = true;
-            Tween t = p.CreateTween();
-            t.TweenInterval(0.75);
-            t.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+            Tween? t = AttachAndCreateTween(parent, p);
+            if (t != null)
+            {
+                p.Emitting = true;
+                t.TweenInterval(0.75);
+                t.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+            }
         }
     }
 
     private static void SpawnShockRing(Node parent, Vector2 pos, float startScale, float endScale, float dur, Color col)
     {
+        if (!GodotObject.IsInstanceValid(parent) || !parent.IsInsideTree()) return;
         Texture2D? tex = EngineerTextureCache.Load("res://images/vfx/engineer/engineer_holo_gear_small.png");
         if (tex == null) return;
         var sp = new Sprite2D
@@ -104,16 +177,20 @@ public static class EngineerCardVfx
             Texture = tex, Material = Additive, Position = pos,
             Scale = new Vector2(startScale, startScale), Modulate = col
         };
-        parent.AddChild(sp);
-        Tween tw = sp.CreateTween();
+        Tween? tw = AttachAndCreateTween(parent, sp);
+        if (tw == null) return;
         tw.TweenProperty(sp, "scale", new Vector2(endScale, endScale), dur).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         tw.Parallel().TweenProperty(sp, "rotation_degrees", 85f, dur);
         tw.Parallel().TweenProperty(sp, "modulate:a", 0f, dur);
-        tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(sp)) sp.QueueFree(); }));
+        tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(sp)) sp.QueueFree(); }));
     }
 
     /// <summary>1. Titan Rivet / Rivet: Colossal gilded starlight rivet plunges from above into target!</summary>
-    public static void PlayTitanRivetSlam(Creature? target, bool mega = true)
+    public static void PlayTitanRivetSlam(Creature? target, bool mega = true) =>
+        SafePlay(nameof(PlayTitanRivetSlam), () => PlayTitanRivetSlamImpl(target, mega));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayTitanRivetSlamImpl(Creature? target, bool mega)
     {
         Control? c = GetVfxContainer();
         if (c == null) return;
@@ -134,14 +211,14 @@ public static class EngineerCardVfx
                 Scale = new Vector2(sc * 0.85f, sc * 1.15f),
                 Modulate = new Color(1f, 0.96f, 0.90f, 0f)
             };
-            c.AddChild(rivet);
-            Tween tw = rivet.CreateTween();
+            Tween? tw = AttachAndCreateTween(c, rivet);
+            if (tw == null) return;
             tw.TweenProperty(rivet, "modulate:a", 1f, 0.05);
             tw.Parallel().TweenProperty(rivet, "position", pos + new Vector2(0f, -18f), 0.14).SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.In);
             tw.Parallel().TweenProperty(rivet, "scale", new Vector2(sc * 1.12f, sc * 0.86f), 0.14);
-            tw.TweenCallback(Callable.From(() =>
+            tw.TweenCallback(SafeCallback(() =>
             {
-                if (!GodotObject.IsInstanceValid(c)) return;
+                if (!GodotObject.IsInstanceValid(c) || !c.IsInsideTree()) return;
                 SpawnShockRing(c, pos, 0.25f, mega ? 1.55f : 0.95f, 0.36f, new Color(1f, 0.86f, 0.54f, 0.95f));
                 SpawnShockRing(c, pos, 0.18f, mega ? 1.25f : 0.75f, 0.32f, new Color(1f, 0.62f, 0.92f, 0.90f));
                 SpawnCogSparks(c, pos, mega ? 10 : 5, mega ? 24 : 12, mega ? 380f : 260f);
@@ -149,21 +226,27 @@ public static class EngineerCardVfx
                 if (burstTex != null)
                 {
                     var b = new Sprite2D { Texture = burstTex, Material = Additive, Position = pos, Scale = new Vector2(0.25f, 0.25f), Modulate = new Color(1f, 0.90f, 0.62f, 1f) };
-                    c.AddChild(b);
-                    Tween bt = b.CreateTween();
-                    bt.TweenProperty(b, "scale", new Vector2(mega ? 1.75f : 1.05f, mega ? 1.75f : 1.05f), 0.22).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-                    bt.Parallel().TweenProperty(b, "modulate:a", 0f, 0.28).SetDelay(0.05);
-                    bt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(b)) b.QueueFree(); }));
+                    Tween? bt = AttachAndCreateTween(c, b);
+                    if (bt != null)
+                    {
+                        bt.TweenProperty(b, "scale", new Vector2(mega ? 1.75f : 1.05f, mega ? 1.75f : 1.05f), 0.22).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                        bt.Parallel().TweenProperty(b, "modulate:a", 0f, 0.28).SetDelay(0.05);
+                        bt.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(b)) b.QueueFree(); }));
+                    }
                 }
             }));
             tw.TweenProperty(rivet, "scale", new Vector2(sc, sc), 0.10);
             tw.TweenProperty(rivet, "modulate:a", 0f, 0.24).SetDelay(0.14);
-            tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(rivet)) rivet.QueueFree(); }));
+            tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(rivet)) rivet.QueueFree(); }));
         }
     }
 
-    /// <summary>2. Perpetual Engine / Clockwork Form: Grand double counter-rotating celestial gear mandala!</summary>
-    public static void PlayCelestialMandala(Creature? owner, bool grand = true)
+    /// <summary>2. Perpetual Engine / Celestial Craft Form: Grand double counter-rotating celestial gear mandala!</summary>
+    public static void PlayCelestialMandala(Creature? owner, bool grand = true) =>
+        SafePlay(nameof(PlayCelestialMandala), () => PlayCelestialMandalaImpl(owner, grand));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayCelestialMandalaImpl(Creature? owner, bool grand)
     {
         Control? c = GetVfxContainer();
         if (c == null) return;
@@ -180,33 +263,39 @@ public static class EngineerCardVfx
         if (bigGear != null)
         {
             var g1 = new Sprite2D { Texture = bigGear, Material = Additive, Position = pos, Scale = new Vector2(0.2f, 0.2f), Modulate = new Color(0.95f, 0.62f, 1.0f, 0.92f) };
-            c.AddChild(g1);
-            Tween t1 = g1.CreateTween();
-            float sEnd = grand ? 1.65f : 1.15f;
-            t1.TweenProperty(g1, "scale", new Vector2(sEnd, sEnd), 0.58).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-            t1.Parallel().TweenProperty(g1, "rotation_degrees", 160f, 0.72);
-            t1.Parallel().TweenProperty(g1, "modulate:a", 0f, 0.42).SetDelay(0.30);
-            t1.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(g1)) g1.QueueFree(); }));
+            Tween? t1 = AttachAndCreateTween(c, g1);
+            if (t1 != null)
+            {
+                float sEnd = grand ? 1.65f : 1.15f;
+                t1.TweenProperty(g1, "scale", new Vector2(sEnd, sEnd), 0.58).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                t1.Parallel().TweenProperty(g1, "rotation_degrees", 160f, 0.72);
+                t1.Parallel().TweenProperty(g1, "modulate:a", 0f, 0.42).SetDelay(0.30);
+                t1.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(g1)) g1.QueueFree(); }));
+            }
         }
         if (smGear != null)
         {
             var g2 = new Sprite2D { Texture = smGear, Material = Additive, Position = pos, Scale = new Vector2(0.25f, 0.25f), Modulate = new Color(1.0f, 0.88f, 0.56f, 0.95f) };
-            c.AddChild(g2);
-            Tween t2 = g2.CreateTween();
-            float sEnd = grand ? 1.35f : 0.95f;
-            t2.TweenProperty(g2, "scale", new Vector2(sEnd, sEnd), 0.52).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-            t2.Parallel().TweenProperty(g2, "rotation_degrees", -210f, 0.70);
-            t2.Parallel().TweenProperty(g2, "modulate:a", 0f, 0.38).SetDelay(0.26);
-            t2.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(g2)) g2.QueueFree(); }));
+            Tween? t2 = AttachAndCreateTween(c, g2);
+            if (t2 != null)
+            {
+                float sEnd = grand ? 1.35f : 0.95f;
+                t2.TweenProperty(g2, "scale", new Vector2(sEnd, sEnd), 0.52).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                t2.Parallel().TweenProperty(g2, "rotation_degrees", -210f, 0.70);
+                t2.Parallel().TweenProperty(g2, "modulate:a", 0f, 0.38).SetDelay(0.26);
+                t2.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(g2)) g2.QueueFree(); }));
+            }
         }
         if (flareTex != null)
         {
             var fl = new Sprite2D { Texture = flareTex, Material = Additive, Position = pos, Scale = new Vector2(0.3f, 0.3f), Modulate = new Color(1f, 0.94f, 0.82f, 1f) };
-            c.AddChild(fl);
-            Tween tf = fl.CreateTween();
-            tf.TweenProperty(fl, "scale", new Vector2(grand ? 1.8f : 1.2f, grand ? 1.8f : 1.2f), 0.28).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-            tf.Parallel().TweenProperty(fl, "modulate:a", 0f, 0.42).SetDelay(0.12);
-            tf.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(fl)) fl.QueueFree(); }));
+            Tween? tf = AttachAndCreateTween(c, fl);
+            if (tf != null)
+            {
+                tf.TweenProperty(fl, "scale", new Vector2(grand ? 1.8f : 1.2f, grand ? 1.8f : 1.2f), 0.28).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                tf.Parallel().TweenProperty(fl, "modulate:a", 0f, 0.42).SetDelay(0.12);
+                tf.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(fl)) fl.QueueFree(); }));
+            }
         }
         SpawnCogSparks(c, pos, grand ? 8 : 4, grand ? 26 : 16, 310f);
     }
@@ -214,14 +303,19 @@ public static class EngineerCardVfx
     /// <summary>3. Thermal Lance / Prototype Cannon / Siege Engine: Piercing sakura-gold starlight hyperbeam!</summary>
     public static void PlayThermalBeam(Creature? owner, IEnumerable<Creature> targets, bool wide = false)
     {
+        var snapshot = targets?.Where(t => t != null && t.IsAlive).ToList() ?? new List<Creature>();
+        SafePlay(nameof(PlayThermalBeam), () => PlayThermalBeamImpl(owner, snapshot, wide));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayThermalBeamImpl(Creature? owner, List<Creature> tList, bool wide)
+    {
+        if (tList.Count == 0) return;
         Control? c = GetVfxContainer();
         if (c == null) return;
         Vector2? fromOpt = GetCreatureCenter(owner, c);
         if (fromOpt == null) return;
         Vector2 from = fromOpt.Value + new Vector2(68f, -12f);
-
-        var tList = targets?.Where(t => t != null && t.IsAlive).ToList() ?? new List<Creature>();
-        if (tList.Count == 0) return;
 
         Vector2 farPos = from + new Vector2(960f, 0f);
         float maxDist = 0f;
@@ -254,16 +348,17 @@ public static class EngineerCardVfx
                 Scale = new Vector2(len / beamTex.GetWidth(), wide ? 1.55f : 1.05f),
                 Modulate = new Color(1f, 0.90f, 0.94f, 0f)
             };
-            c.AddChild(beam);
-            Tween tw = beam.CreateTween();
-            tw.TweenProperty(beam, "modulate:a", 1f, 0.05);
-            tw.Parallel().TweenProperty(beam, "scale:y", wide ? 1.95f : 1.35f, 0.14).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-            tw.TweenProperty(beam, "scale:y", 0.08f, 0.24).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
-            tw.Parallel().TweenProperty(beam, "modulate:a", 0f, 0.24);
-            tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(beam)) beam.QueueFree(); }));
+            Tween? tw = AttachAndCreateTween(c, beam);
+            if (tw != null)
+            {
+                tw.TweenProperty(beam, "modulate:a", 1f, 0.05);
+                tw.Parallel().TweenProperty(beam, "scale:y", wide ? 1.95f : 1.35f, 0.14).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                tw.TweenProperty(beam, "scale:y", 0.08f, 0.24).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+                tw.Parallel().TweenProperty(beam, "modulate:a", 0f, 0.24);
+                tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(beam)) beam.QueueFree(); }));
+            }
         }
 
-        // Muzzle starlight flash + target explosions
         SpawnShockRing(c, from, 0.18f, 0.85f, 0.24f, new Color(1f, 0.86f, 0.56f, 0.95f));
         foreach (Vector2 hp in hitPositions)
         {
@@ -274,6 +369,13 @@ public static class EngineerCardVfx
 
     /// <summary>4. Discharge: Branching sakura-pink & white-gold Tesla lightning arcs across targets!</summary>
     public static void PlayTeslaDischarge(Creature? owner, Creature? primary, IEnumerable<Creature> others)
+    {
+        var snapshot = others?.Where(o => o != null && o != primary && o.IsAlive).ToList() ?? new List<Creature>();
+        SafePlay(nameof(PlayTeslaDischarge), () => PlayTeslaDischargeImpl(owner, primary, snapshot));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayTeslaDischargeImpl(Creature? owner, Creature? primary, List<Creature> others)
     {
         Control? c = GetVfxContainer();
         if (c == null) return;
@@ -289,7 +391,6 @@ public static class EngineerCardVfx
         float delay = 0.06f;
         foreach (Creature o in others)
         {
-            if (o == null || o == primary || !o.IsAlive) continue;
             Vector2? op = GetCreatureCenter(o, c);
             if (op == null) continue;
             SpawnLightningSegment(c, priOpt.Value, op.Value, 0.85f, delay);
@@ -312,17 +413,24 @@ public static class EngineerCardVfx
             Scale = new Vector2(len / tex.GetWidth(), thickScale),
             Modulate = new Color(1f, 0.88f, 0.98f, 0f)
         };
-        c.AddChild(bolt);
-        Tween tw = bolt.CreateTween();
+        Tween? tw = AttachAndCreateTween(c, bolt);
+        if (tw == null) return;
         if (delay > 0f) tw.TweenInterval(delay);
         tw.TweenProperty(bolt, "modulate:a", 1f, 0.03);
         tw.TweenProperty(bolt, "scale:y", thickScale * 1.35f, 0.08);
         tw.TweenProperty(bolt, "modulate:a", 0f, 0.22);
-        tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(bolt)) bolt.QueueFree(); }));
+        tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(bolt)) bolt.QueueFree(); }));
     }
 
     /// <summary>5. Gyro Slash / Chain Saw: Spinning golden-sakura saw-disc sweeping across enemies!</summary>
     public static void PlayGyroSawSweep(Creature? owner, IEnumerable<Creature> targets)
+    {
+        var snapshot = targets?.Where(t => t != null).ToList() ?? new List<Creature>();
+        SafePlay(nameof(PlayGyroSawSweep), () => PlayGyroSawSweepImpl(owner, snapshot));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayGyroSawSweepImpl(Creature? owner, List<Creature> targets)
     {
         Control? c = GetVfxContainer();
         if (c == null) return;
@@ -340,13 +448,15 @@ public static class EngineerCardVfx
         if (discTex != null)
         {
             var disc = new Sprite2D { Texture = discTex, Position = start, Scale = new Vector2(0.75f, 0.75f), Modulate = new Color(1f, 0.95f, 0.98f, 0.98f) };
-            c.AddChild(disc);
-            Tween tw = disc.CreateTween();
-            tw.TweenProperty(disc, "position", end, 0.34).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.InOut);
-            tw.Parallel().TweenProperty(disc, "rotation_degrees", 1080f, 0.42);
-            tw.Parallel().TweenProperty(disc, "scale", new Vector2(1.05f, 1.05f), 0.18);
-            tw.TweenProperty(disc, "modulate:a", 0f, 0.12);
-            tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(disc)) disc.QueueFree(); }));
+            Tween? tw = AttachAndCreateTween(c, disc);
+            if (tw != null)
+            {
+                tw.TweenProperty(disc, "position", end, 0.34).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.InOut);
+                tw.Parallel().TweenProperty(disc, "rotation_degrees", 1080f, 0.42);
+                tw.Parallel().TweenProperty(disc, "scale", new Vector2(1.05f, 1.05f), 0.18);
+                tw.TweenProperty(disc, "modulate:a", 0f, 0.12);
+                tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(disc)) disc.QueueFree(); }));
+            }
         }
 
         foreach (Vector2 hp in hitPos)
@@ -357,7 +467,11 @@ public static class EngineerCardVfx
     }
 
     /// <summary>6. Precision Cut / Masterwork Strike / Heavy Wrench: Crisp anime crescent slash!</summary>
-    public static void PlayCrescentSlash(Creature? target, bool surgical = false)
+    public static void PlayCrescentSlash(Creature? target, bool surgical = false) =>
+        SafePlay(nameof(PlayCrescentSlash), () => PlayCrescentSlashImpl(target, surgical));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayCrescentSlashImpl(Creature? target, bool surgical)
     {
         Control? c = GetVfxContainer();
         if (c == null) return;
@@ -378,17 +492,24 @@ public static class EngineerCardVfx
             RotationDegrees = angleDeg - 28f, Scale = new Vector2(sc * 0.55f, sc * 0.55f),
             Modulate = new Color(1f, 0.90f, 0.96f, 0.98f)
         };
-        c.AddChild(arc);
-        Tween tw = arc.CreateTween();
+        Tween? tw = AttachAndCreateTween(c, arc);
+        if (tw == null) return;
         tw.TweenProperty(arc, "position", pos + new Vector2(36f, 16f), 0.18).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         tw.Parallel().TweenProperty(arc, "rotation_degrees", angleDeg + 36f, 0.18);
         tw.Parallel().TweenProperty(arc, "scale", new Vector2(sc * 1.15f, sc * 1.15f), 0.18);
         tw.Parallel().TweenProperty(arc, "modulate:a", 0f, 0.16).SetDelay(0.08);
-        tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(arc)) arc.QueueFree(); }));
+        tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(arc)) arc.QueueFree(); }));
     }
 
     /// <summary>7. Hydraulic Press / Hammer Down / Wrecking Ball / Demolish: Heavy crushing burst + gear shrapnel!</summary>
     public static void PlayHeavyCrusherImpact(IEnumerable<Creature> targets, bool mega = true)
+    {
+        var snapshot = targets?.Where(t => t != null).ToList() ?? new List<Creature>();
+        SafePlay(nameof(PlayHeavyCrusherImpact), () => PlayHeavyCrusherImpactImpl(snapshot, mega));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayHeavyCrusherImpactImpl(List<Creature> targets, bool mega)
     {
         Control? c = GetVfxContainer();
         if (c == null) return;
@@ -404,18 +525,27 @@ public static class EngineerCardVfx
             if (burstTex != null)
             {
                 var b = new Sprite2D { Texture = burstTex, Material = Additive, Position = pos, Scale = new Vector2(0.25f, 0.25f), Modulate = new Color(1f, 0.86f, 0.62f, 1f) };
-                c.AddChild(b);
-                Tween bt = b.CreateTween();
-                bt.TweenProperty(b, "scale", new Vector2(mega ? 1.55f : 1.10f, mega ? 1.55f : 1.10f), 0.20).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-                bt.Parallel().TweenProperty(b, "rotation_degrees", 45f, 0.24);
-                bt.Parallel().TweenProperty(b, "modulate:a", 0f, 0.24).SetDelay(0.05);
-                bt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(b)) b.QueueFree(); }));
+                Tween? bt = AttachAndCreateTween(c, b);
+                if (bt != null)
+                {
+                    bt.TweenProperty(b, "scale", new Vector2(mega ? 1.55f : 1.10f, mega ? 1.55f : 1.10f), 0.20).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                    bt.Parallel().TweenProperty(b, "rotation_degrees", 45f, 0.24);
+                    bt.Parallel().TweenProperty(b, "modulate:a", 0f, 0.24).SetDelay(0.05);
+                    bt.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(b)) b.QueueFree(); }));
+                }
             }
         }
     }
 
     /// <summary>8. Scrap Cannon / Shrapnel Blast / Rivet Gun / Prototype Mortar: Flying brass cog & rivet barrage!</summary>
     public static void PlayShrapnelBarrage(Creature? owner, IEnumerable<Creature> targets)
+    {
+        var snapshot = targets?.Where(t => t != null).ToList() ?? new List<Creature>();
+        SafePlay(nameof(PlayShrapnelBarrage), () => PlayShrapnelBarrageImpl(owner, snapshot));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayShrapnelBarrageImpl(Creature? owner, List<Creature> targets)
     {
         Control? c = GetVfxContainer();
         if (c == null) return;
@@ -440,21 +570,25 @@ public static class EngineerCardVfx
                     Scale = new Vector2(0.32f, 0.32f),
                     Modulate = (i % 2 == 0) ? new Color(1f, 0.92f, 0.68f, 1f) : new Color(1f, 0.74f, 0.94f, 1f)
                 };
-                c.AddChild(proj);
+                Tween? tw = AttachAndCreateTween(c, proj);
+                if (tw == null) continue;
                 float delay = i * 0.025f;
-                Tween tw = proj.CreateTween();
                 if (delay > 0f) tw.TweenInterval(delay);
                 tw.TweenProperty(proj, "position", dest, 0.20).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
                 tw.Parallel().TweenProperty(proj, "rotation_degrees", 540f, 0.22);
-                tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(c)) SpawnCogSparks(c, dest, 1, 6, 220f); }));
+                tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(c) && c.IsInsideTree()) SpawnCogSparks(c, dest, 1, 6, 220f); }));
                 tw.TweenProperty(proj, "modulate:a", 0f, 0.06);
-                tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(proj)) proj.QueueFree(); }));
+                tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(proj)) proj.QueueFree(); }));
             }
         }
     }
 
     /// <summary>9. Iron Fortress / Emergency Bulkhead / Piston Shield / Prototype Vault: Hexagonal clockwork aegis!</summary>
-    public static void PlayHexAegisShield(Creature? owner, bool mega = false)
+    public static void PlayHexAegisShield(Creature? owner, bool mega = false) =>
+        SafePlay(nameof(PlayHexAegisShield), () => PlayHexAegisShieldImpl(owner, mega));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayHexAegisShieldImpl(Creature? owner, bool mega)
     {
         Control? c = GetVfxContainer();
         if (c == null) return;
@@ -473,19 +607,25 @@ public static class EngineerCardVfx
                 Scale = new Vector2(0.35f, 0.35f),
                 Modulate = new Color(1f, 0.88f, 1f, 0.95f)
             };
-            c.AddChild(hex);
-            float endS = mega ? 1.55f : 1.15f;
-            Tween tw = hex.CreateTween();
-            tw.TweenProperty(hex, "scale", new Vector2(endS, endS), 0.32).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-            tw.Parallel().TweenProperty(hex, "modulate:a", 0f, 0.32).SetDelay(0.16);
-            tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(hex)) hex.QueueFree(); }));
+            Tween? tw = AttachAndCreateTween(c, hex);
+            if (tw != null)
+            {
+                float endS = mega ? 1.55f : 1.15f;
+                tw.TweenProperty(hex, "scale", new Vector2(endS, endS), 0.32).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+                tw.Parallel().TweenProperty(hex, "modulate:a", 0f, 0.32).SetDelay(0.16);
+                tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(hex)) hex.QueueFree(); }));
+            }
         }
         SpawnShockRing(c, pos, 0.25f, mega ? 1.35f : 0.95f, 0.38f, new Color(1f, 0.86f, 0.56f, 0.88f));
         SpawnCogSparks(c, pos, mega ? 5 : 2, mega ? 18 : 10, 220f);
     }
 
     /// <summary>10. Overdrive / Overclock Engine / Master Blueprint / Overhaul: Harmonic clockwork surge!</summary>
-    public static void PlayOverclockSurge(Creature? owner)
+    public static void PlayOverclockSurge(Creature? owner) =>
+        SafePlay(nameof(PlayOverclockSurge), () => PlayOverclockSurgeImpl(owner));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayOverclockSurgeImpl(Creature? owner)
     {
         Control? c = GetVfxContainer();
         if (c == null) return;

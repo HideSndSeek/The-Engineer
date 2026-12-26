@@ -3,7 +3,7 @@
   "name": "The Engineer",
   "author": "Antigravity",
   "description": "Adds a brand-new playable class, The Engineer — a former Spirewright who bends Torque, field-upgraded Prototypes, Cogs, and clockwork contraptions to dismantle the Spire. Features 91 class cards (including 2 Ancient cards), 9 relics (including Touch of Orobas upgrade), 3 potions, full EN/ZH localization, and bespoke Slay the Spire 2-style artwork.\n\n为《杀戮尖塔2》加入全新原创职业「工程师（The Engineer）」——曾维护高塔齿轮运转的放逐工匠，围绕扭矩（Torque）、战中改造/无限升级原型机、齿轮零件与发条工坊展开构筑。包含91张职业牌（含2张先古牌）、9件专属遗物（含欧罗巴斯先古升级）、3瓶专属药水、完整中英文汉化与原版风格美术。",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "min_game_version": "0.115.0",
   "has_pck": true,
   "has_dll": true,

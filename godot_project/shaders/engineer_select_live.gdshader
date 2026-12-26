@@ -7,6 +7,12 @@ uniform float sharpness : hint_range(0.0, 0.4) = 0.16;
 uniform float hover_glow : hint_range(0.0, 1.0) = 0.0;
 uniform float reveal_flash : hint_range(0.0, 1.0) = 0.0;
 
+varying vec4 v_modulate;
+
+void vertex() {
+    v_modulate = COLOR;
+}
+
 float gauss2d(vec2 p, vec2 center, vec2 radius) {
     vec2 d = (p - center) / radius;
     return exp(-dot(d, d));
@@ -52,5 +58,5 @@ void fragment() {
         base_col.rgb += mix(star_tint, gold_tint, 0.4) * reveal_flash * 0.22 * (0.35 + 0.65 * char_mask);
     }
 
-    COLOR = base_col * COLOR;
+    COLOR = base_col * v_modulate;
 }
