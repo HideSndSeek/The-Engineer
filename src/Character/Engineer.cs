@@ -78,7 +78,17 @@ public sealed class Engineer : CharacterModel
         "res://materials/cards/frames/card_frame_engineer_mat.tres",
         "res://images/vfx/engineer/engineer_holo_gear_ring.png",
         "res://images/vfx/engineer/engineer_holo_gear_small.png",
-        "res://images/vfx/engineer/engineer_star_flare.png"
+        "res://images/vfx/engineer/engineer_star_flare.png",
+        "res://images/vfx/engineer/eng_vfx_zzz.png",
+        "res://images/vfx/engineer/eng_vfx_cog_particle.png",
+        "res://images/vfx/engineer/eng_vfx_smith_burst.png",
+        "res://images/characters/engineer/rig/eng_expr_blink.png",
+        "res://images/characters/engineer/rig/eng_expr_happy.png",
+        "res://images/characters/engineer/rig/eng_expr_wince.png",
+        "res://images/characters/engineer/rig/eng_expr_sleep.png",
+        "res://images/characters/engineer/rig/eng_expr_dead.png",
+        "res://images/characters/engineer/rig/sel_expr_blink.png",
+        "res://images/characters/engineer/rig/sel_expr_happy.png"
     };
 
     public override List<string> GetArchitectAttackVfx() => new List<string>

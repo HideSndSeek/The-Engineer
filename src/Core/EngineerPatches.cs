@@ -11,6 +11,7 @@ using MegaCrit.Sts2.Core.Entities.Ancients;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Localization;
@@ -23,8 +24,10 @@ using MegaCrit.Sts2.Core.Multiplayer.Serialization;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.RestSite;
+using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
+using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 using MegaCrit.Sts2.Core.Nodes.Screens.StatsScreen;
 using MegaCrit.Sts2.Core.Rooms;
@@ -533,15 +536,17 @@ internal static class EngineerArmScissorsPatch
     }
 }
 
-// 13. Live2D Visuals, Character Select, Combat, Rest Site & Merchant Animation Hooks
+// 13. Articulated Live2D Visuals, Character Select, Combat, Death/GameOver, Rest Site & Merchant Animation Hooks
 [HarmonyPatch(typeof(NCreatureVisuals), "_Ready")]
 internal static class EngineerCreatureVisualsReadyPatch
 {
     private static void Postfix(NCreatureVisuals __instance)
     {
-        if (__instance.Name == (StringName)"Engineer" && __instance.GetNodeOrNull<Node2D>("%Visuals") is Sprite2D sprite)
+        if (__instance.Name == (StringName)"Engineer"
+            && __instance.GetNodeOrNull<Node2D>("%Visuals") is Node2D rig
+            && rig.GetClass() != "SpineSprite")
         {
-            EngineerVisualsAnimator.AttachLiveRig(sprite, isCombat: true, isRestSite: false);
+            EngineerVisualsAnimator.AttachLiveRig(rig, isCombat: true, isRestSite: false);
         }
     }
 }
@@ -575,11 +580,61 @@ internal static class EngineerCreatureAnimTriggerPatch
 [HarmonyPatch(typeof(NCreature), "StartDeathAnim")]
 internal static class EngineerCreatureStartDeathAnimPatch
 {
-    private static void Postfix(NCreature __instance)
+    private static void Postfix(NCreature __instance, ref float __result)
     {
         if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer")
         {
             EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, "Dead");
+            // Ensure combat awaits our full 1.05s multi-beat death collapse before opening Game Over!
+            if (__result < 1.05f)
+            {
+                __result = 1.05f;
+            }
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NGameOverScreen), "MoveCreaturesToDifferentLayerAndDisableUi")]
+internal static class EngineerGameOverScreenDeathPatch
+{
+    private static readonly AccessTools.FieldRef<NGameOverScreen, Control> CreatureContainerRef =
+        AccessTools.FieldRefAccess<NGameOverScreen, Control>("_creatureContainer");
+
+    private static void Postfix(NGameOverScreen __instance)
+    {
+        try
+        {
+            Control? container = CreatureContainerRef(__instance);
+            if (container == null || !GodotObject.IsInstanceValid(container))
+            {
+                return;
+            }
+            TriggerDeathInSubtree(container);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] GameOver death animation hook error: {ex.Message}");
+        }
+    }
+
+    private static void TriggerDeathInSubtree(Node node)
+    {
+        if (node is NCreatureVisuals visuals && visuals.Name == (StringName)"Engineer")
+        {
+            EngineerVisualsAnimator.PlayTrigger(visuals, "DeadImmediate");
+            return;
+        }
+        if (node is NMerchantCharacter merch && merch.Name == (StringName)"EngineerMerchant")
+        {
+            if (merch.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
+            {
+                EngineerVisualsAnimator.PlayTriggerOnRig(rig, "DeadImmediate", isCombat: false);
+            }
+            return;
+        }
+        foreach (Node child in node.GetChildren())
+        {
+            TriggerDeathInSubtree(child);
         }
     }
 }
@@ -671,9 +726,50 @@ internal static class EngineerRestSiteReadyPatch
 {
     private static void Postfix(NRestSiteCharacter __instance)
     {
-        if (__instance.Name == (StringName)"EngineerRestSite" && __instance.GetNodeOrNull<Node2D>("Visuals") is Sprite2D sprite)
+        if (__instance.Name == (StringName)"EngineerRestSite"
+            && __instance.GetNodeOrNull<Node2D>("Visuals") is Node2D rig
+            && rig.GetClass() != "SpineSprite")
         {
-            EngineerVisualsAnimator.AttachLiveRig(sprite, isCombat: false, isRestSite: true);
+            EngineerVisualsAnimator.AttachLiveRig(rig, isCombat: false, isRestSite: true);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NRestSiteCharacter), "FlipX")]
+internal static class EngineerRestSiteFlipXPatch
+{
+    private static void Postfix(NRestSiteCharacter __instance)
+    {
+        if (__instance.Name == (StringName)"EngineerRestSite"
+            && __instance.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
+        {
+            EngineerVisualsAnimator.SetFacingFlipped(rig, true);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NRestSiteCharacter), "HideFlameGlow")]
+internal static class EngineerRestSiteHideFlamePatch
+{
+    private static void Postfix(NRestSiteCharacter __instance)
+    {
+        if (__instance.Name == (StringName)"EngineerRestSite"
+            && __instance.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
+        {
+            EngineerVisualsAnimator.SetCampfireFlame(rig, false);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NRestSiteCharacter), "ShowHoveredRestSiteOption")]
+internal static class EngineerRestSiteHoverPatch
+{
+    private static void Postfix(NRestSiteCharacter __instance, RestSiteOption? option)
+    {
+        if (__instance.Name == (StringName)"EngineerRestSite"
+            && __instance.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
+        {
+            EngineerVisualsAnimator.SetRestSiteHover(rig, option?.OptionId);
         }
     }
 }
@@ -681,11 +777,57 @@ internal static class EngineerRestSiteReadyPatch
 [HarmonyPatch(typeof(NRestSiteCharacter), "ShowSelectedRestSiteOption")]
 internal static class EngineerRestSiteOptionReactionPatch
 {
+    private static void Postfix(NRestSiteCharacter __instance, RestSiteOption? option)
+    {
+        if (__instance.Name == (StringName)"EngineerRestSite"
+            && __instance.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
+        {
+            EngineerVisualsAnimator.PlayRestSiteOption(rig, option?.OptionId);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NRestSiteCharacter), "Shake")]
+internal static class EngineerRestSiteShakePatch
+{
     private static void Postfix(NRestSiteCharacter __instance)
     {
-        if (__instance.Name == (StringName)"EngineerRestSite" && __instance.GetNodeOrNull<Node2D>("Visuals") is Sprite2D sprite)
+        if (__instance.Name == (StringName)"EngineerRestSite"
+            && __instance.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
         {
-            EngineerVisualsAnimator.PlayRestSiteReaction(sprite);
+            EngineerVisualsAnimator.PlayRestSitePoke(rig);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(HealRestSiteOption), "ExecuteRestSiteHeal")]
+internal static class EngineerRestSiteHealDirectPatch
+{
+    private static void Prefix(Player player)
+    {
+        if (player?.Character is not Engineer) return;
+        NRestSiteCharacter? ch = NRestSiteRoom.Instance?.GetCharacterForPlayer(player);
+        if (ch != null && ch.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
+        {
+            EngineerVisualsAnimator.PlayRestSiteOption(rig, "HEAL");
+        }
+    }
+}
+
+[HarmonyPatch(typeof(SmithRestSiteOption), "DoLocalPostSelectVfx")]
+internal static class EngineerRestSiteSmithDirectPatch
+{
+    private static readonly MethodInfo? OwnerGetter =
+        AccessTools.PropertyGetter(typeof(RestSiteOption), "Owner");
+
+    private static void Prefix(SmithRestSiteOption __instance)
+    {
+        Player? player = OwnerGetter?.Invoke(__instance, null) as Player;
+        if (player?.Character is not Engineer) return;
+        NRestSiteCharacter? ch = NRestSiteRoom.Instance?.GetCharacterForPlayer(player);
+        if (ch != null && ch.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
+        {
+            EngineerVisualsAnimator.PlayRestSiteOption(rig, "SMITH");
         }
     }
 }
@@ -715,13 +857,29 @@ internal static class EngineerMerchantReadyPatch
 [HarmonyPatch(typeof(NMerchantCharacter), "PlayAnimation")]
 internal static class EngineerMerchantPlayAnimPatch
 {
-    private static bool Prefix(NMerchantCharacter __instance)
+    private static bool Prefix(NMerchantCharacter __instance, string anim)
     {
         if (__instance.GetChildCount() == 0)
         {
             return false;
         }
-        return __instance.GetChild(0).GetClass() == "SpineSprite";
+        Node child = __instance.GetChild(0);
+        if (child.GetClass() != "SpineSprite")
+        {
+            if (child is Node2D rig)
+            {
+                if (string.Equals(anim, "die", StringComparison.OrdinalIgnoreCase))
+                {
+                    EngineerVisualsAnimator.PlayTriggerOnRig(rig, "DeadImmediate", isCombat: false);
+                }
+                else if (string.Equals(anim, "relaxed_loop", StringComparison.OrdinalIgnoreCase))
+                {
+                    EngineerVisualsAnimator.PlayTriggerOnRig(rig, "Relaxed", isCombat: false);
+                }
+            }
+            return false;
+        }
+        return true;
     }
 }
 

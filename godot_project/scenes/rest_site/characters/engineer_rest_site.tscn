@@ -1,39 +1,174 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=18 format=3]
 
-[ext_resource type="Texture2D" path="res://images/characters/engineer/engineer_combat.png" id="1_tex"]
-[ext_resource type="Texture2D" path="res://images/characters/engineer/engineer_combat_blink.png" id="2_blink"]
-[ext_resource type="Shader" path="res://shaders/engineer_combat_live.gdshader" id="3_shader"]
-[ext_resource type="Script" path="res://src/Core/Nodes/RestSite/NRestSiteCharacter.cs" id="4_script"]
-[ext_resource type="PackedScene" path="res://scenes/ui/selection_reticle.tscn" id="5_reticle"]
+[ext_resource type="Script" path="res://src/Core/Nodes/RestSite/NRestSiteCharacter.cs" id="1_script"]
+[ext_resource type="Shader" path="res://shaders/engineer_combat_live.gdshader" id="2_shader"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_legs.png" id="3_legs"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_tail.png" id="4_tail"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_backhair_l.png" id="5_bhl"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_backhair_r.png" id="6_bhr"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_ribbon_l.png" id="7_ribl"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_ribbon_r.png" id="8_ribr"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_torso.png" id="9_torso"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_ear_l.png" id="10_earl"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_ear_r.png" id="11_earr"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_ahoge.png" id="12_ahoge"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_head.png" id="13_head"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_expr_blink.png" id="14_blink"]
+[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_star_flare.png" id="15_flare"]
+[ext_resource type="CanvasItemMaterial" path="res://themes/canvas_item_material_additive_shared.tres" id="16_add"]
+[ext_resource type="PackedScene" path="res://scenes/ui/selection_reticle.tscn" id="17_reticle"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_rest"]
 resource_local_to_scene = true
-shader = ExtResource("3_shader")
-shader_parameter/blink_tex = ExtResource("2_blink")
-shader_parameter/blink = 0.0
-shader_parameter/ear_twitch_l = 0.0
-shader_parameter/ear_twitch_r = 0.0
-shader_parameter/torque_glow = 0.12
-shader_parameter/flash_amount = 0.0
-shader_parameter/flash_color = Color(1, 0.86, 0.95, 1)
+shader = ExtResource("2_shader")
+shader_parameter/sharpness = 0.20
+shader_parameter/torque_glow = 0.10
 shader_parameter/campfire_glow = 0.88
-shader_parameter/motion_boost = 0.85
+shader_parameter/flash_amount = 0.0
+shader_parameter/flash_color = Color(1, 0.88, 0.96, 1)
+shader_parameter/desaturate = 0.0
 
 [node name="EngineerRestSite" type="Node2D"]
 position = Vector2(0, 36)
-script = ExtResource("4_script")
+script = ExtResource("1_script")
 
-[node name="Visuals" type="Sprite2D" parent="."]
+[node name="Visuals" type="Node2D" parent="."]
+position = Vector2(0, 68)
+scale = Vector2(0.76, 0.76)
+
+[node name="Legs" type="Sprite2D" parent="Visuals"]
+z_index = 1
 material = SubResource("ShaderMat_rest")
-position = Vector2(0, -185)
-scale = Vector2(0.78, 0.78)
-texture = ExtResource("1_tex")
+texture = ExtResource("3_legs")
+centered = false
+offset = Vector2(-195, -320)
+
+[node name="Hip" type="Node2D" parent="Visuals"]
+position = Vector2(0, -286)
+
+[node name="TailPivot" type="Node2D" parent="Visuals/Hip"]
+position = Vector2(-138, 8)
+
+[node name="Tail" type="Sprite2D" parent="Visuals/Hip/TailPivot"]
+z_index = 0
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("4_tail")
+centered = false
+offset = Vector2(-189, -124)
+
+[node name="TorsoPivot" type="Node2D" parent="Visuals/Hip"]
+
+[node name="BackHairLPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
+position = Vector2(-84, -267)
+
+[node name="BackHairL" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/BackHairLPivot"]
+z_index = 0
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("5_bhl")
+centered = false
+offset = Vector2(-164, -58)
+
+[node name="BackHairRPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
+position = Vector2(82, -187)
+
+[node name="BackHairR" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/BackHairRPivot"]
+z_index = 0
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("6_bhr")
+centered = false
+offset = Vector2(-26, 7)
+
+[node name="RibbonLPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
+position = Vector2(-120, 18)
+
+[node name="RibbonL" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/RibbonLPivot"]
+z_index = 2
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("7_ribl")
+centered = false
+offset = Vector2(-83, -28)
+
+[node name="RibbonRPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
+position = Vector2(100, 8)
+
+[node name="RibbonR" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/RibbonRPivot"]
+z_index = 2
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("8_ribr")
+centered = false
+offset = Vector2(-10, -25)
+
+[node name="Torso" type="Sprite2D" parent="Visuals/Hip/TorsoPivot"]
+z_index = 4
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("9_torso")
+centered = false
+offset = Vector2(-207, -427)
+
+[node name="WrenchCoreFlare" type="Sprite2D" parent="Visuals/Hip/TorsoPivot"]
+z_index = 5
+modulate = Color(1.0, 0.86, 0.62, 0.42)
+material = ExtResource("16_add")
+position = Vector2(258, -321)
+scale = Vector2(0.55, 0.55)
+texture = ExtResource("15_flare")
+
+[node name="HeadPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
+position = Vector2(-2, -264)
+
+[node name="EarLPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot/HeadPivot"]
+position = Vector2(-44, -112)
+
+[node name="EarL" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/HeadPivot/EarLPivot"]
+z_index = 5
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("10_earl")
+centered = false
+offset = Vector2(-25, -52)
+
+[node name="EarRPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot/HeadPivot"]
+position = Vector2(50, -112)
+
+[node name="EarR" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/HeadPivot/EarRPivot"]
+z_index = 5
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("11_earr")
+centered = false
+offset = Vector2(-30, -35)
+
+[node name="AhogePivot" type="Node2D" parent="Visuals/Hip/TorsoPivot/HeadPivot"]
+position = Vector2(10, -126)
+
+[node name="Ahoge" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/HeadPivot/AhogePivot"]
+z_index = 5
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("12_ahoge")
+centered = false
+offset = Vector2(-21, -34)
+
+[node name="Head" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/HeadPivot"]
+z_index = 6
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("13_head")
+centered = false
+offset = Vector2(-80, -135)
+
+[node name="ExprOverlay" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/HeadPivot"]
+visible = false
+z_index = 7
+material = SubResource("ShaderMat_rest")
+texture = ExtResource("14_blink")
+centered = false
+offset = Vector2(-80, -135)
+
+[node name="VfxAnchor" type="Node2D" parent="."]
+position = Vector2(0, -170)
 
 [node name="ControlRoot" type="Control" parent="."]
 layout_mode = 3
 anchors_preset = 0
 
-[node name="SelectionReticle" parent="ControlRoot" instance=ExtResource("5_reticle")]
+[node name="SelectionReticle" parent="ControlRoot" instance=ExtResource("17_reticle")]
 unique_name_in_owner = true
 offset_left = -153.0
 offset_top = -350.0

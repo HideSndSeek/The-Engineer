@@ -1,23 +1,24 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=20 format=3]
 
-[ext_resource type="Texture2D" path="res://images/characters/engineer/engineer_select_bg.png" id="1_bg"]
-[ext_resource type="Texture2D" path="res://images/characters/engineer/engineer_select_blink.png" id="2_blink"]
-[ext_resource type="Shader" path="res://shaders/engineer_select_live.gdshader" id="3_shader"]
-[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_holo_gear_ring.png" id="4_gear_big"]
-[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_holo_gear_small.png" id="5_gear_small"]
-[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_star_flare.png" id="6_star_flare"]
-[ext_resource type="Texture2D" path="res://images/vfx/vfx_ghostly_power_up/sparkle.png" id="7_spark"]
-[ext_resource type="Texture2D" path="res://images/vfx/characters/regent_sparkle.png" id="8_star"]
-[ext_resource type="Texture2D" path="res://images/vfx/dot.png" id="9_dot"]
-[ext_resource type="CanvasItemMaterial" path="res://themes/canvas_item_material_additive_shared.tres" id="10_add"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/engineer_select_bg_clean.png" id="1_bg"]
+[ext_resource type="Shader" path="res://shaders/engineer_select_live.gdshader" id="2_shader"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/sel_ear_l.png" id="3_earl"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/sel_ear_r.png" id="4_earr"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/sel_ahoge.png" id="5_ahoge"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/sel_crown_cap.png" id="6_crown"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/sel_expr_blink.png" id="7_blink"]
+[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_holo_gear_ring.png" id="8_gear_big"]
+[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_holo_gear_small.png" id="9_gear_small"]
+[ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_star_flare.png" id="10_star_flare"]
+[ext_resource type="Texture2D" path="res://images/vfx/vfx_ghostly_power_up/sparkle.png" id="11_spark"]
+[ext_resource type="Texture2D" path="res://images/vfx/characters/regent_sparkle.png" id="12_star"]
+[ext_resource type="Texture2D" path="res://images/vfx/dot.png" id="13_dot"]
+[ext_resource type="CanvasItemMaterial" path="res://themes/canvas_item_material_additive_shared.tres" id="14_add"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_live"]
 resource_local_to_scene = true
-shader = ExtResource("3_shader")
-shader_parameter/blink_tex = ExtResource("2_blink")
-shader_parameter/blink = 0.0
-shader_parameter/ear_twitch_l = 0.0
-shader_parameter/ear_twitch_r = 0.0
+shader = ExtResource("2_shader")
+shader_parameter/sharpness = 0.16
 shader_parameter/hover_glow = 0.0
 shader_parameter/reveal_flash = 0.0
 
@@ -65,10 +66,10 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -36.0
-offset_top = -24.0
-offset_right = 36.0
-offset_bottom = 24.0
+offset_left = -14.0
+offset_top = -10.0
+offset_right = 14.0
+offset_bottom = 10.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -76,59 +77,96 @@ texture = ExtResource("1_bg")
 expand_mode = 1
 stretch_mode = 6
 
+[node name="ArtOverlayLayer" type="Node2D" parent="LiveStage"]
+
+[node name="SelEarLPivot" type="Node2D" parent="LiveStage/ArtOverlayLayer"]
+position = Vector2(1192, 162)
+
+[node name="SelEarL" type="Sprite2D" parent="LiveStage/ArtOverlayLayer/SelEarLPivot"]
+texture = ExtResource("3_earl")
+centered = false
+offset = Vector2(-28, -58)
+
+[node name="SelEarRPivot" type="Node2D" parent="LiveStage/ArtOverlayLayer"]
+position = Vector2(1362, 136)
+
+[node name="SelEarR" type="Sprite2D" parent="LiveStage/ArtOverlayLayer/SelEarRPivot"]
+texture = ExtResource("4_earr")
+centered = false
+offset = Vector2(-48, -77)
+
+[node name="SelAhogePivot" type="Node2D" parent="LiveStage/ArtOverlayLayer"]
+position = Vector2(1266, 128)
+
+[node name="SelAhoge" type="Sprite2D" parent="LiveStage/ArtOverlayLayer/SelAhogePivot"]
+texture = ExtResource("5_ahoge")
+centered = false
+offset = Vector2(-20, -56)
+
+[node name="SelCrownCap" type="Sprite2D" parent="LiveStage/ArtOverlayLayer"]
+position = Vector2(1158, 108)
+texture = ExtResource("6_crown")
+centered = false
+
+[node name="SelExprOverlay" type="Sprite2D" parent="LiveStage/ArtOverlayLayer"]
+visible = false
+position = Vector2(1195, 210)
+texture = ExtResource("7_blink")
+centered = false
+
 [node name="HoloFxLayer" type="Node2D" parent="LiveStage"]
 
 [node name="CornerGearTopRight" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
 modulate = Color(0.95, 0.72, 0.98, 0.16)
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1718, 114)
 scale = Vector2(0.88, 0.88)
-texture = ExtResource("4_gear_big")
+texture = ExtResource("8_gear_big")
 
 [node name="CornerGearBottomRight" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
 modulate = Color(1.0, 0.82, 0.58, 0.18)
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1815, 1020)
 scale = Vector2(0.82, 0.82)
-texture = ExtResource("4_gear_big")
+texture = ExtResource("8_gear_big")
 
 [node name="FloatingGearHalo" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
 modulate = Color(1.0, 0.68, 0.96, 0.44)
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1075, 265)
 scale = Vector2(0.68, 0.68)
-texture = ExtResource("5_gear_small")
+texture = ExtResource("9_gear_small")
 
 [node name="GauntletHoloOuter" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
 modulate = Color(0.88, 0.58, 1.0, 0.42)
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1590, 488)
 scale = Vector2(0.38, 0.29)
-texture = ExtResource("4_gear_big")
+texture = ExtResource("8_gear_big")
 
 [node name="GauntletHoloInner" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
 modulate = Color(1.0, 0.84, 0.62, 0.50)
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1590, 488)
 scale = Vector2(0.42, 0.32)
-texture = ExtResource("5_gear_small")
+texture = ExtResource("9_gear_small")
 
 [node name="WrenchStarFlare" type="Sprite2D" parent="LiveStage/HoloFxLayer"]
 modulate = Color(1.0, 0.88, 0.96, 0.86)
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1699, 190)
 scale = Vector2(0.76, 0.76)
-texture = ExtResource("6_star_flare")
+texture = ExtResource("10_star_flare")
 
 [node name="HoverBurst" type="CPUParticles2D" parent="LiveStage/HoloFxLayer"]
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1699, 190)
 emitting = false
 amount = 24
 one_shot = true
 explosiveness = 0.88
 lifetime = 0.85
-texture = ExtResource("8_star")
+texture = ExtResource("12_star")
 spread = 180.0
 gravity = Vector2(0, -18)
 initial_velocity_min = 65.0
@@ -142,10 +180,10 @@ scale_amount_max = 0.24
 color_ramp = SubResource("Grad_star")
 
 [node name="NebulaMotes" type="CPUParticles2D" parent="."]
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1260, 560)
 amount = 34
-texture = ExtResource("9_dot")
+texture = ExtResource("13_dot")
 lifetime = 8.5
 preprocess = 6.0
 local_coords = true
@@ -160,10 +198,10 @@ scale_amount_max = 0.72
 color_ramp = SubResource("Grad_motes")
 
 [node name="ForgeSparks" type="CPUParticles2D" parent="."]
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1280, 920)
 amount = 75
-texture = ExtResource("7_spark")
+texture = ExtResource("11_spark")
 lifetime = 4.8
 preprocess = 4.8
 local_coords = true
@@ -179,10 +217,10 @@ scale_amount_max = 0.11
 color_ramp = SubResource("Grad_ember")
 
 [node name="StarTwinkles" type="CPUParticles2D" parent="."]
-material = ExtResource("10_add")
+material = ExtResource("14_add")
 position = Vector2(1380, 500)
 amount = 36
-texture = ExtResource("8_star")
+texture = ExtResource("12_star")
 lifetime = 3.4
 preprocess = 3.4
 local_coords = true

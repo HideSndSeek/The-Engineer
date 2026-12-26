@@ -4,15 +4,12 @@ using Godot;
 namespace TheEngineer.Core;
 
 /// <summary>
-/// Drives Live2D-style character select animation on char_select_bg_engineer.tscn:
-/// - Smooth dramatic entrance zoom-settle + starlight shimmer on select
-/// - Natural randomized eye blinking (with occasional cute double-blink)
-/// - Periodic adorable cat-ear twitches
-/// - UV-locked rotating holographic clockwork gears & pulsing ✦ Great-Wrench star-core
-/// - Subtle 2.5D mouse parallax across backdrop, holo gears, and starlight particles
-/// - Interactive hover easter egg (like vanilla Regent): hovering over her cat ears or
-///   ✦ Great-Wrench core triggers a joyful ear flick, smile-blink, and starlight burst!
-/// Uses SceneTree.ProcessFrame signal (no Godot source-generator dependency).
+/// Zero-blur crisp Live2D animator for char_select_bg_engineer.tscn:
+/// - ZERO destructive UV warping on the 1920x1080 hero illustration (100% razor-sharp ink lines!)
+/// - Articulated crisp pivot overlays for Left Cat Ear, Right Cat Ear, and Ahoge (spring-damper physics)
+/// - Crisp pixel-exact anime Blink and Happy (^^) Smile expression overlays
+/// - Subtle 2.5D multi-plane parallax across holo gears & 3 particle depths
+/// - Interactive hover easter egg over her cat ears, gauntlet, or ✦ Great-Wrench star-core!
 /// </summary>
 public static class EngineerSelectBgAnimator
 {
@@ -30,6 +27,7 @@ public static class EngineerSelectBgAnimator
 
         Control? liveStage = root.GetNodeOrNull<Control>("LiveStage");
         TextureRect? backdrop = root.GetNodeOrNull<TextureRect>("LiveStage/Backdrop");
+        Node2D? artOverlay = root.GetNodeOrNull<Node2D>("LiveStage/ArtOverlayLayer");
         Node2D? holoLayer = root.GetNodeOrNull<Node2D>("LiveStage/HoloFxLayer");
         if (liveStage == null || backdrop == null)
         {
@@ -37,6 +35,16 @@ public static class EngineerSelectBgAnimator
         }
 
         ShaderMaterial? mat = backdrop.Material as ShaderMaterial;
+
+        // Articulated zero-blur character overlays
+        Node2D? earLPivot = artOverlay?.GetNodeOrNull<Node2D>("SelEarLPivot");
+        Node2D? earRPivot = artOverlay?.GetNodeOrNull<Node2D>("SelEarRPivot");
+        Node2D? ahogePivot = artOverlay?.GetNodeOrNull<Node2D>("SelAhogePivot");
+        Sprite2D? exprOverlay = artOverlay?.GetNodeOrNull<Sprite2D>("SelExprOverlay");
+
+        Texture2D? blinkTex = EngineerTextureCache.Load("res://images/characters/engineer/rig/sel_expr_blink.png");
+        Texture2D? happyTex = EngineerTextureCache.Load("res://images/characters/engineer/rig/sel_expr_happy.png");
+
         Sprite2D? cornerGearTop = holoLayer?.GetNodeOrNull<Sprite2D>("CornerGearTopRight");
         Sprite2D? cornerGearBot = holoLayer?.GetNodeOrNull<Sprite2D>("CornerGearBottomRight");
         Sprite2D? floatingGear = holoLayer?.GetNodeOrNull<Sprite2D>("FloatingGearHalo");
@@ -55,28 +63,30 @@ public static class EngineerSelectBgAnimator
         var rng = new Random();
         float elapsed = 0f;
 
-        // Entrance transition state (0.55s smooth zoom-settle + starlight bloom)
-        float revealTimer = 0.55f;
+        // Entrance transition state (0.48s smooth zoom-settle + starlight bloom)
+        float revealTimer = 0.48f;
         root.Connect(CanvasItem.SignalName.VisibilityChanged, Callable.From(() =>
         {
             if (GodotObject.IsInstanceValid(root) && root.IsVisibleInTree())
             {
-                revealTimer = 0.50f;
+                revealTimer = 0.45f;
             }
         }));
 
-        // Blink state machine
-        float blinkCooldown = 1.9f + (float)rng.NextDouble() * 1.8f;
-        float blinkPhase = -1f; // >= 0 while blinking
+        // Blink / Happy smile state machine
+        float blinkCooldown = 1.8f + (float)rng.NextDouble() * 1.8f;
+        float blinkPhase = -1f;
         bool doubleBlinkQueued = false;
         float smileHoldTimer = 0f;
 
-        // Ear twitch state machine
-        float earCooldown = 2.6f + (float)rng.NextDouble() * 3.0f;
+        // Ear & ahoge spring-damper state
+        float earCooldown = 2.4f + (float)rng.NextDouble() * 3.0f;
         float earTimerL = -1f;
         float earTimerR = -1f;
+        float earVelL = 0f, earAngL = 0f;
+        float earVelR = 0f, earAngR = 0f;
 
-        // Mouse 2.5D parallax & hover easter egg
+        // Subtle crisp 2.5D parallax & hover easter egg
         Vector2 smoothParallax = Vector2.Zero;
         float hoverGlow = 0f;
         bool wasHoveringInteractive = false;
@@ -107,14 +117,14 @@ public static class EngineerSelectBgAnimator
             float dt = Mathf.Clamp((float)root.GetProcessDeltaTime(), 0.001f, 0.05f);
             elapsed += dt;
 
-            // 1. Entrance reveal zoom-settle & bloom
+            // 1. Entrance reveal zoom-settle & bloom (settles cleanly to exact 1.000 scale!)
             if (revealTimer > 0f)
             {
                 revealTimer = Math.Max(0f, revealTimer - dt);
-                float u = revealTimer / 0.55f;
+                float u = revealTimer / 0.48f;
                 float ease = u * u * u;
                 liveStage.PivotOffset = root.Size * 0.5f;
-                float zoom = 1.0f + 0.042f * ease;
+                float zoom = 1.0f + 0.032f * ease;
                 liveStage.Scale = new Vector2(zoom, zoom);
                 mat?.SetShaderParameter("reveal_flash", ease);
             }
@@ -144,7 +154,14 @@ public static class EngineerSelectBgAnimator
             float uniformScale = drawW / ArtWidth;
             Vector2 UvToLocal(float u, float v) => drawOrigin + new Vector2(u * drawW, v * drawH);
 
-            // 3. Smooth 2.5D Mouse Parallax + Interactive Hover Detection
+            // Lock ArtOverlayLayer 1:1 onto the exact 1920x1080 artwork pixel grid!
+            if (artOverlay != null)
+            {
+                artOverlay.Position = drawOrigin;
+                artOverlay.Scale = new Vector2(uniformScale, uniformScale);
+            }
+
+            // 3. Crisp subtle 2.5D Mouse Parallax (small crisp backdrop travel, rich foreground depth!)
             Vector2 mouseLocal = root.GetLocalMousePosition();
             Vector2 rootSize = root.Size;
             Vector2 normMouse = rootSize.X > 1f && rootSize.Y > 1f
@@ -153,15 +170,16 @@ public static class EngineerSelectBgAnimator
                     Mathf.Clamp((mouseLocal.Y / rootSize.Y) * 2f - 1f, -1f, 1f))
                 : Vector2.Zero;
 
-            Vector2 targetParallax = new Vector2(-normMouse.X * 16f, -normMouse.Y * 10f);
-            smoothParallax = smoothParallax.Lerp(targetParallax, 1f - Mathf.Exp(-5.5f * dt));
-            liveStage.Position = smoothParallax;
+            Vector2 targetParallax = new Vector2(-normMouse.X * 8f, -normMouse.Y * 5f);
+            smoothParallax = smoothParallax.Lerp(targetParallax, 1f - Mathf.Exp(-6.0f * dt));
+            // Pixel-snap the hero backdrop stage so 1080p ink lines stay razor-sharp even while moving!
+            liveStage.Position = new Vector2(Mathf.Round(smoothParallax.X), Mathf.Round(smoothParallax.Y));
 
-            if (nebulaMotes != null) nebulaMotes.Position = motesBasePos + smoothParallax * 0.45f;
-            if (forgeSparks != null) forgeSparks.Position = sparksBasePos + smoothParallax * 1.45f;
-            if (starTwinkles != null) starTwinkles.Position = starsBasePos + smoothParallax * 1.85f;
+            if (nebulaMotes != null) nebulaMotes.Position = motesBasePos + smoothParallax * 0.55f;
+            if (forgeSparks != null) forgeSparks.Position = sparksBasePos + smoothParallax * 2.1f;
+            if (starTwinkles != null) starTwinkles.Position = starsBasePos + smoothParallax * 2.8f;
 
-            // Convert mouse position into artwork UV to check hover over Cat Ears / Head or ✦ Wrench Core!
+            // Interactive Hover Detection (Cat Ears / Head, ✦ Wrench Core, Silver Gauntlet)
             Vector2 mouseInStage = mouseLocal - liveStage.Position;
             float mu = drawW > 1f ? (mouseInStage.X - drawOrigin.X) / drawW : -1f;
             float mv = drawH > 1f ? (mouseInStage.Y - drawOrigin.Y) / drawH : -1f;
@@ -173,13 +191,14 @@ public static class EngineerSelectBgAnimator
             hoverBurstCooldown = Math.Max(0f, hoverBurstCooldown - dt);
             if (isHovering && !wasHoveringInteractive && hoverBurstCooldown <= 0f)
             {
-                hoverBurstCooldown = 1.35f;
-                // Playful double ear twitch + happy smile-blink + starlight burst!
+                hoverBurstCooldown = 1.25f;
                 earTimerL = 0f;
-                earTimerR = 0.06f;
+                earTimerR = 0.055f;
+                earVelL -= 160f;
+                earVelR += 160f;
                 if (hoverEars)
                 {
-                    smileHoldTimer = 0.42f;
+                    smileHoldTimer = 0.72f;
                 }
                 if (hoverBurst != null)
                 {
@@ -198,45 +217,38 @@ public static class EngineerSelectBgAnimator
             hoverGlow = Mathf.Lerp(hoverGlow, targetHover, 1f - Mathf.Exp(-7.5f * dt));
             mat?.SetShaderParameter("hover_glow", hoverGlow);
 
-            // 4. Natural Blinking State Machine
-            float blinkVal = 0f;
+            // 4. Crisp Articulated Blink & Happy (^^) Smile Overlay
+            float exprAlpha = 0f;
+            Texture2D? exprTex = blinkTex;
             if (smileHoldTimer > 0f)
             {
                 smileHoldTimer = Math.Max(0f, smileHoldTimer - dt);
-                blinkVal = Mathf.Clamp(smileHoldTimer > 0.08f ? 1f : smileHoldTimer / 0.08f, 0f, 1f);
+                exprTex = happyTex ?? blinkTex;
+                exprAlpha = Mathf.Clamp(smileHoldTimer > 0.10f ? 1f : smileHoldTimer / 0.10f, 0f, 1f);
             }
             else if (blinkPhase >= 0f)
             {
                 blinkPhase += dt;
-                const float closeDur = 0.065f;
+                const float closeDur = 0.055f;
                 const float holdDur = 0.045f;
-                const float openDur = 0.115f;
+                const float openDur = 0.095f;
                 float total = closeDur + holdDur + openDur;
-                if (blinkPhase < closeDur)
-                {
-                    blinkVal = blinkPhase / closeDur;
-                }
-                else if (blinkPhase < closeDur + holdDur)
-                {
-                    blinkVal = 1f;
-                }
-                else if (blinkPhase < total)
-                {
-                    blinkVal = 1f - (blinkPhase - closeDur - holdDur) / openDur;
-                }
+                if (blinkPhase < closeDur) exprAlpha = blinkPhase / closeDur;
+                else if (blinkPhase < closeDur + holdDur) exprAlpha = 1f;
+                else if (blinkPhase < total) exprAlpha = 1f - (blinkPhase - closeDur - holdDur) / openDur;
                 else
                 {
-                    blinkVal = 0f;
+                    exprAlpha = 0f;
                     blinkPhase = -1f;
                     if (doubleBlinkQueued)
                     {
                         doubleBlinkQueued = false;
-                        blinkCooldown = 0.13f;
+                        blinkCooldown = 0.12f;
                     }
                     else
                     {
-                        blinkCooldown = 2.9f + (float)rng.NextDouble() * 3.4f;
-                        doubleBlinkQueued = rng.NextDouble() < 0.22;
+                        blinkCooldown = 2.8f + (float)rng.NextDouble() * 3.4f;
+                        doubleBlinkQueued = rng.NextDouble() < 0.24;
                     }
                 }
             }
@@ -248,39 +260,60 @@ public static class EngineerSelectBgAnimator
                     blinkPhase = 0f;
                 }
             }
-            mat?.SetShaderParameter("blink", blinkVal);
 
-            // 5. Adorable Periodic Cat-Ear Twitches
+            if (exprOverlay != null)
+            {
+                if (exprAlpha > 0.01f && exprTex != null)
+                {
+                    if (exprOverlay.Texture != exprTex) exprOverlay.Texture = exprTex;
+                    exprOverlay.Visible = true;
+                    exprOverlay.Modulate = new Color(1f, 1f, 1f, exprAlpha);
+                }
+                else
+                {
+                    exprOverlay.Visible = false;
+                }
+            }
+
+            // 5. Crisp Articulated Cat-Ear & Ahoge Spring-Damper Physics (ZERO UV blur!)
             earCooldown -= dt;
             if (earCooldown <= 0f && earTimerL < 0f && earTimerR < 0f)
             {
-                earCooldown = 3.6f + (float)rng.NextDouble() * 4.4f;
+                earCooldown = 3.2f + (float)rng.NextDouble() * 4.2f;
                 int pick = rng.Next(3);
                 if (pick == 0) earTimerL = 0f;
                 else if (pick == 1) earTimerR = 0f;
                 else { earTimerL = 0f; earTimerR = 0.05f; }
             }
 
-            float EvalEarTwitch(ref float timer)
+            float EvalFlick(ref float timer, float sign)
             {
                 if (timer < 0f) return 0f;
                 timer += dt;
-                const float dur = 0.28f;
-                if (timer >= dur)
-                {
-                    timer = -1f;
-                    return 0f;
-                }
+                const float dur = 0.30f;
+                if (timer >= dur) { timer = -1f; return 0f; }
                 float p = timer / dur;
-                // Snappy damped flick
-                return Mathf.Sin(p * Mathf.Pi * 2.0f) * Mathf.Exp(-p * 3.2f) * 1.15f;
+                return sign * Mathf.Sin(p * Mathf.Pi * 2.0f) * Mathf.Exp(-p * 3.2f) * 14.0f;
             }
-            mat?.SetShaderParameter("ear_twitch_l", EvalEarTwitch(ref earTimerL));
-            mat?.SetShaderParameter("ear_twitch_r", EvalEarTwitch(ref earTimerR));
+
+            float targetL = Mathf.Sin(elapsed * 1.45f) * 1.8f + EvalFlick(ref earTimerL, -1f) - hoverGlow * 4.5f;
+            float targetR = Mathf.Sin(elapsed * 1.45f + 0.5f) * 1.8f + EvalFlick(ref earTimerR, 1f) + hoverGlow * 4.5f;
+
+            // Spring integration
+            earVelL += ((targetL - earAngL) * 140f - earVelL * 14f) * dt;
+            earAngL += earVelL * dt;
+            earVelR += ((targetR - earAngR) * 140f - earVelR * 14f) * dt;
+            earAngR += earVelR * dt;
+
+            if (earLPivot != null) earLPivot.RotationDegrees = earAngL;
+            if (earRPivot != null) earRPivot.RotationDegrees = earAngR;
+            if (ahogePivot != null)
+            {
+                ahogePivot.RotationDegrees = Mathf.Sin(elapsed * 2.65f) * 5.2f + (earAngL + earAngR) * 0.25f;
+            }
 
             // 6. UV-Locked Rotating Holographic Clockwork Gears & Pulsing ✦ Wrench Star-Core
-            float breathLiftPx = -Mathf.Sin(elapsed * 1.75f) * 0.0024f * drawH;
-            float gearBobPx = Mathf.Sin(elapsed * 2.35f) * 0.0048f * drawH;
+            float gearBobPx = Mathf.Sin(elapsed * 2.35f) * 0.0052f * drawH;
 
             if (cornerGearTop != null)
             {
@@ -296,7 +329,7 @@ public static class EngineerSelectBgAnimator
             }
             if (floatingGear != null)
             {
-                floatingGear.Position = UvToLocal(0.560f, 0.245f) + new Vector2(0f, gearBobPx + breathLiftPx * 0.4f);
+                floatingGear.Position = UvToLocal(0.560f, 0.245f) + new Vector2(0f, gearBobPx);
                 float fPulse = 0.64f + 0.05f * Mathf.Sin(elapsed * 2.6f);
                 floatingGear.Scale = Vector2.One * (fPulse * uniformScale);
                 floatingGear.Rotation = elapsed * 0.52f;
@@ -304,7 +337,7 @@ public static class EngineerSelectBgAnimator
             }
             if (gauntletOuter != null)
             {
-                gauntletOuter.Position = UvToLocal(0.828f, 0.452f) + new Vector2(0f, breathLiftPx);
+                gauntletOuter.Position = UvToLocal(0.828f, 0.452f);
                 float gScale = (0.37f + 0.05f * hoverGlow) * uniformScale;
                 gauntletOuter.Scale = new Vector2(gScale, gScale * 0.74f);
                 gauntletOuter.Rotation = elapsed * (0.68f + hoverGlow * 1.1f);
@@ -312,7 +345,7 @@ public static class EngineerSelectBgAnimator
             }
             if (gauntletInner != null)
             {
-                gauntletInner.Position = UvToLocal(0.828f, 0.452f) + new Vector2(0f, breathLiftPx);
+                gauntletInner.Position = UvToLocal(0.828f, 0.452f);
                 float giScale = (0.42f + 0.06f * hoverGlow) * uniformScale;
                 gauntletInner.Scale = new Vector2(giScale, giScale * 0.74f);
                 gauntletInner.Rotation = -elapsed * (0.95f + hoverGlow * 1.4f);
@@ -320,7 +353,7 @@ public static class EngineerSelectBgAnimator
             }
             if (wrenchFlare != null)
             {
-                wrenchFlare.Position = UvToLocal(0.885f, 0.176f) + new Vector2(0f, breathLiftPx);
+                wrenchFlare.Position = UvToLocal(0.885f, 0.176f);
                 float wPulse = 0.5f + 0.5f * Mathf.Sin(elapsed * 3.1f);
                 float wScale = (0.66f + 0.18f * wPulse + 0.26f * hoverGlow) * uniformScale;
                 wrenchFlare.Scale = Vector2.One * wScale;
