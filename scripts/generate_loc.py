@@ -405,8 +405,8 @@ CARDS = {
 
     # Rare Powers (10)
     "CLOCKWORK_FORM": (
-        "Clockwork Form", "Whenever you play a card, [gold]Upgrade[/gold] a random card in your [gold]Hand[/gold] and gain {ClockworkFormPower:diff()} [gold]Torque[/gold].",
-        "发条形态", "每当你打出一张牌，随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌并获得{ClockworkFormPower:diff()}层[gold]扭矩[/gold]。"
+        "Celestial Craft Form", "Whenever you play a card, [gold]Upgrade[/gold] a random card in your [gold]Hand[/gold] and gain {ClockworkFormPower:diff()} [gold]Torque[/gold].",
+        "天工形态", "每当你打出一张牌，随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌并获得{ClockworkFormPower:diff()}层[gold]扭矩[/gold]。"
     ),
     "OVERCLOCK_ENGINE": (
         "Overclock Engine", "Whenever you [gold]Upgrade[/gold] a card during combat, draw {OverclockEnginePower:diff()} {OverclockEnginePower:plural:card|cards}.",
@@ -616,9 +616,9 @@ POWERS = {
         "每当你获得[gold]扭矩[/gold]时，所有队友获得[blue]{Amount}[/blue]层[gold]扭矩[/gold]。"
     ),
     "CLOCKWORK_FORM_POWER": (
-        "Clockwork Form", "Whenever you play a card, Upgrade a random card in your Hand and gain Torque.",
+        "Celestial Craft Form", "Whenever you play a card, Upgrade a random card in your Hand and gain Torque.",
         "Whenever you play a card, [gold]Upgrade[/gold] a random card in your [gold]Hand[/gold] and gain [blue]{Amount}[/blue] [gold]Torque[/gold].",
-        "发条形态", "每当你打出一张牌，随机升级手牌中的一张牌并获得扭矩。",
+        "天工形态", "每当你打出一张牌，随机升级手牌中的一张牌并获得扭矩。",
         "每当你打出一张牌，随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌并获得[blue]{Amount}[/blue]层[gold]扭矩[/gold]。"
     ),
     "OVERCLOCK_ENGINE_POWER": (

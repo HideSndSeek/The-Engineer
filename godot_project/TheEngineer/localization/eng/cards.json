@@ -21,7 +21,7 @@
   "CLAMP.selectionScreenPrompt": "Choose a card to Retain and Upgrade.",
   "CLAMP.title": "Clamp",
   "CLOCKWORK_FORM.description": "Whenever you play a card, [gold]Upgrade[/gold] a random card in your [gold]Hand[/gold] and gain {ClockworkFormPower:diff()} [gold]Torque[/gold].",
-  "CLOCKWORK_FORM.title": "Clockwork Form",
+  "CLOCKWORK_FORM.title": "Celestial Craft Form",
   "CLOCKWORK_RESET.description": "Return up to {Cards:diff()} [gold]Cogs[/gold] from your [gold]Exhaust Pile[/gold] into your [gold]Hand[/gold] [gold]Upgraded[/gold].",
   "CLOCKWORK_RESET.title": "Clockwork Reset",
   "COG.description": "Gain {TorquePower:diff()} [gold]Torque[/gold].",

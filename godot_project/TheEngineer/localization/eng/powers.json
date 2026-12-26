@@ -10,7 +10,7 @@
   "BULKHEAD_POWER.title": "Bulkhead",
   "CLOCKWORK_FORM_POWER.description": "Whenever you play a card, Upgrade a random card in your Hand and gain Torque.",
   "CLOCKWORK_FORM_POWER.smartDescription": "Whenever you play a card, [gold]Upgrade[/gold] a random card in your [gold]Hand[/gold] and gain [blue]{Amount}[/blue] [gold]Torque[/gold].",
-  "CLOCKWORK_FORM_POWER.title": "Clockwork Form",
+  "CLOCKWORK_FORM_POWER.title": "Celestial Craft Form",
   "COUNTERWEIGHT_POWER.description": "Your next card this turn costs less Energy.",
   "COUNTERWEIGHT_POWER.smartDescription": "Your next card played this turn costs [blue]{Amount}[/blue] less {energyPrefix:energyIcons(1)}.",
   "COUNTERWEIGHT_POWER.title": "Counterweight",

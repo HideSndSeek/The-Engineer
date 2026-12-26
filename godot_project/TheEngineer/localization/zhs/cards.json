@@ -21,7 +21,7 @@
   "CLAMP.selectionScreenPrompt": "选择一张牌保留并升级。",
   "CLAMP.title": "虎钳夹紧",
   "CLOCKWORK_FORM.description": "每当你打出一张牌，随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌并获得{ClockworkFormPower:diff()}层[gold]扭矩[/gold]。",
-  "CLOCKWORK_FORM.title": "发条形态",
+  "CLOCKWORK_FORM.title": "天工形态",
   "CLOCKWORK_RESET.description": "从你的[gold]消耗堆[/gold]中将最多{Cards:diff()}张[gold]齿轮[/gold][gold]升级[/gold]后放回[gold]手牌[/gold]。",
   "CLOCKWORK_RESET.title": "发条重置",
   "COG.description": "获得{TorquePower:diff()}层[gold]扭矩[/gold]。",
