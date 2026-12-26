@@ -2,29 +2,46 @@
 
 > Copy the invariant style block verbatim into every image-generation prompt. Keep the closing `EVERYTHING ...` clamp intact — removing it causes machinery and backgrounds to drift back into Western dark heavy-metal oil paint.
 
-## Default Style Block — High-Budget Japanese Anime Game Card (Cel-Shaded)
+## Default Style Block — Clean High-Readability Japanese Anime Game Card (Vanilla StS2 Discipline)
 
-Use this for all standard (`500×380`) and Ancient (`606×852`) Engineer cards so characters, gears, brass machines, flames, and backgrounds look painted by one Japanese anime studio:
+Use this for all standard (`1000×760`) and Ancient (`606×852`) Engineer cards so characters, tools, and backgrounds read cleanly at `250×190` card size with ZERO gacha-SSR clutter:
 
 ```text
-2D Japanese anime game card illustration, high-budget theatrical anime key visual style, crisp clean dark-plum ink lineart, bright luminous cel shading with distinct 2-tone and 3-tone hard shadow steps, clean smooth stylized anime champagne-brass and lavender-silver metal planes with sharp graphic specular highlights, saturated amethyst-plum, sakura-pink, warm ivory, and champagne-gold palette, zero blue/cyan/teal colors anywhere, expressive dynamic anime action framing, vivid starlight and amber spark VFX seamlessly overlapping foreground and character. EVERYTHING including all machinery, gears, metal surfaces, steam, fire, shadows, and backgrounds MUST be clean hand-drawn 2D Japanese anime cel-shading with crisp ink outlines — NO photorealism, NO Western oil painting, NO dark heavy-metal concept art, NO gritty rust/iron noise, NO PBR metal shaders, NO 3D render, NO film grain, NO camera lens bokeh.
+2D Japanese anime game card illustration (Slay the Spire 2 card-icon readability style), clean bold dark-plum ink outlines (#221430), crisp flat 2-tone cel shading with strong dark shadow shapes, ONE dominant medium-close focal silhouette filling ~55% of the frame, simple uncluttered calm dark background with broad clean shapes and generous visual resting space (65%+ calm background), focused single warm/luminous highlight strictly on the central action point, zero milky pink bloom haze, zero tiny floating sparkle confetti, zero cluttered gothic castle/gear wallpaper. Character keeps exact amethyst-lavender hair with pink tips, purple coat, silver mechanical left gauntlet, and zero blue/cyan/teal colors. EVERYTHING including machinery, metal planes, steam, fire, shadows, and backgrounds MUST be clean hand-drawn 2D Japanese anime cel-shading with bold ink outlines — NO photorealism, NO Western oil painting, NO gritty rust noise, NO PBR shaders, NO 3D render, NO film grain, NO camera bokeh, NO gacha-poster visual clutter.
 ```
 
-## Sub-Mood Variants (Append After Default Style Block)
+## Distinct Per-Card Background Mood Plates (Pick ONE Distinct Mood Per Card So Cards Never Blend Together!)
 
-### 1. Bright Workshop / Crafting Cards (`blueprint`, `drafting`, `fine_tune`, `polish`, `retrofit`, `assembly_line`, `master_blueprint`)
+> Vanilla StS2 uses 9–12 distinct calm backdrop colors within a single character class so fanned cards separate instantaneously. Keep the Engineer's character palette identical, and rotate across these 6 clean zero-blue backdrop moods:
+
+### 1. Foundry Charcoal & Molten Amber (Heavy Slams / Forging: `rivet`, `hydraulic_press`, `hammer_down`, `demolish`, `smelt`)
 ```text
-Warm sunlit anime atelier lighting, glowing golden workshop lamps, soft lavender-plum shadow bounce, crisp drafting parchment and gleaming polished anime brass tools, clean studio key-animation clarity.
+Simple dark charcoal-soot workshop backdrop (#1D1720) with calm deep shadows around all four corners, single concentrated warm molten amber-orange glow strictly on the anvil/piston/impact point, bold clean silhouette separation.
 ```
 
-### 2. High-Impact Combat / Heavy Machinery Cards (`hydraulic_press`, `siege_engine`, `iron_fortress`, `chain_saw`, `wrecking_ball`, `scrap_cannon`, `hammer_down`)
+### 2. Crimson-Burgundy Battlefield Dusk (Artillery / Explosives: `siege_engine`, `scrap_cannon`, `shrapnel_blast`, `prototype_cannon`, `prototype_mortar`)
 ```text
-Dynamic dramatic low-angle anime action sakuga framing, bold speed lines and anime impact sparks crossing the foreground, unified warm molten-gold and sakura-magenta key light wrapping equally across both the character and the colossal anime mecha-contraption, deep amethyst-plum shadow shapes (never muddy dark brown).
+Clean calm deep crimson-burgundy dusk sky backdrop (#2A1118) with broad flat graphic clouds, dark dramatic framing around edges, bold champagne-brass cannon/barrel silhouette cutting diagonally across the center.
 ```
 
-### 3. Arcane Clockwork / Ancient & Power Cards (`perpetual_engine`, `overclock_engine`, `reverse_engineer`, `mainspring`, `governor`, `turbine`)
+### 3. Cool Dark Slate-Plum Bastion (Armor / Defense / Shields: `iron_fortress`, `defend_engineer`, `bulkhead`, `piston_shield`, `prototype_shield`, `emergency_bulkhead`)
 ```text
-Luminous celestial clockwork anime atmosphere, glowing champagne-gold and sakura-pink holographic gear mandalas and starlight energy arcs casting bright colored rim light across hair, jacket, and polished brass rings, rich deep amethyst night sky backdrop (zero blue).
+Calm deep muted slate-plum night backdrop (#1F1B2E) with clean architectural silhouette, strong bold champagne-gold shield/rampart foreground, crisp rim light, uncluttered sky behind the barrier.
+```
+
+### 4. Warm Sepia-Parchment Atelier (Blueprints / Calibration / Upgrades: `reverse_engineer`, `drafting`, `blueprint`, `fine_tune`, `precision_lathe`, `calibrate`, `master_blueprint`)
+```text
+Calm warm deep espresso-sepia workshop shadow backdrop (#241B15) framing a clean sunlit cream-parchment drafting surface or brass precision tool centerpiece, tidy uncluttered studio clarity.
+```
+
+### 5. Velvet Midnight-Violet Cosmos (Ancient / Arcane Powers / Torque Engines: `clockwork_form`, `perpetual_engine`, `titan_rivet`, `overclock_engine`, `overdrive`, `turbine`)
+```text
+Rich calm deep velvet midnight-violet night backdrop (#1A0E2E) with large quiet dark outer space (ZERO dense pink fog or confetti clutter), ONE bold radiant champagne-gold and sakura-pink celestial mechanism glowing in the center.
+```
+
+### 6. Warm Stone / Cobblestone Floor (Tactical Tools / Traps / Utility: `jackhammer`, `oil_slick`, `scrapyard`, `wrench_toss`, `gear_grind`, `clamp`, `ratchet`)
+```text
+Clean calm warm sandstone-beige or muted slate-stone workshop floor/wall backdrop with large simple flat stone planes, bold crisp drop-shadow under the hero and tool, maximum 0.1s graphic readability.
 ```
 
 ## Forbidden Prompt Words Blacklist (Auto-Reject Before Calling Generator)
@@ -32,6 +49,7 @@ Luminous celestial clockwork anime atmosphere, glowing champagne-gold and sakura
 Never include any of these words in prompts — they trigger Western heavy-metal / photographic drift:
 - **Camera / Photo drift**: `photorealistic`, `photo`, `DSLR`, `35mm`, `film grain`, `bokeh`, `depth of field`, `lens flare`, `cinematic live-action`, `volumetric fog`.
 - **Western heavy-metal / PBR drift**: `oil painting`, `gritty`, `grimy`, `weathered`, `rusted iron`, `heavy metal`, `dark steampunk`, `industrial grime`, `brushstrokes`, `impasto`, `PBR`, `realistic metal texture`, `concept art`, `Western fantasy`, `gothic`.
+- **Gacha-SSR clutter drift**: `intricate baroque background`, `hundreds of glowing particles`, `ornate gothic cathedral background`, `exploding rainbow confetti`, `dreamy ethereal bloom haze`, `ultra-detailed wallpaper background`, `lens flare`.
 - **Two-layer paste drift**: `preserve 90% of the background`, `keep the original painting intact and insert the character`, `paste character into corner`, `smiling at camera`, `looking at viewer` (unless specifically a close-up portrait like `quality_control`).
 
 ## Pre-Flight Prompt Self-Check (5 Seconds)

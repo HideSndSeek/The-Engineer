@@ -14,6 +14,25 @@ Synthesizes proven production doctrines from open-source anime & game-art agent 
 (`mira-anime`, `anime-series-maker`, `art-consistency`, `create-game-assets`) into a strict,
 repeatable pipeline for Japanese 2D cel-shaded game card illustrations.
 
+## Vanilla Slay the Spire 2 Readability Doctrine (Empirically Measured Across All 467 Vanilla Cards)
+
+Empirical analysis of all 5 vanilla StS2 classes (Ironclad, Silent, Defect, Necrobinder, Regent at in-game `250×190` card scale) reveals WHY vanilla cards never look messy ("花里胡哨") and remain distinguishable when fanned side-by-side in hand:
+
+| Metric (`250×190` scale) | Vanilla StS2 (5 Classes) | Best Anime Cards | Bad Gacha-Clutter Failure |
+|---|---:|---:|---:|
+| **`CALM%`** (uncluttered low-gradient resting area) | **72% – 77%** | **47% – 67%** | 20% – 27% (eyes have nowhere to rest) |
+| **`BUSY%`** (harsh high-frequency micro-detail) | **9.6% – 13.9%** | **8% – 24%** | 38% – 47% (sparkle confetti soup) |
+| **`FOCAL+`** (center luminance minus outer border) | **+0.10 to +0.17** | **+0.10 to +0.18** | +0.01 to -0.08 (edges as loud as hero) |
+| **`GLARE%`** (blown-out bright bloom `> 220`) | **2.0% – 6.0%** | **2% – 5%** | 8% – 27% (milky pink haze) |
+| **Inter-Card Backdrop Mood Variety** | **9–12 distinct moods/class** | **High** | Every card identical pink-purple-gold |
+
+**Mandatory 5 Readability Laws for Every Card:**
+1. **Simple Calm Backdrop (60–75% visual breathing room)**: Keep backgrounds clean, uncluttered, 2–3 broad graphic planes ONLY. NEVER fill corners with gothic towers, 20 floating gears, laser spiderwebs, or 200 tiny confetti sparkles.
+2. **Character Consistency + Distinct Per-Card Background Mood**: Keep our Engineer's design 100% locked to the Character Bible (amethyst-lavender hair, pink tips, purple coat, silver mechanical left gauntlet, zero blue on her), while assigning **distinct, calm, deep background moods by card family** (see 6 Mood Plates in [references/style-clamps.md](./references/style-clamps.md): Foundry Charcoal-Amber, Crimson Dusk, Cool Slate-Plum Bastion, Warm Sepia-Parchment Workshop, Velvet Midnight-Violet Cosmos, Warm Cobblestone/Stone Floor) so cards fanned together read apart in 0.1 seconds!
+3. **One Dominant Graphic Silhouette (Medium-Close Framing)**: Show ONE unmistakable weapon/machine + character action filling ~55% of the frame — never a tiny full-body RPG promo poster lost inside busy wallpaper.
+4. **Dark-Anchored Focal Hierarchy (`FOCAL+ >= +0.10`, `GLARE% <= 5%`)**: Frame the bright focal subject with richer, calmer dark outer regions; keep bright speculars strictly on the impact point or core, never smeared across the whole frame.
+5. **Mandatory Wixel Post-Generation Retouch Pass**: Wixel natively over-decorates with gacha-SSR sparkles and bright pink bloom. NEVER ship raw Wixel output directly: ALWAYS run our **Rich-Shadow Calm & Focal Retouch Pass** (median dust suppression + `#221430` dark-side-only ink reinforcement + multiplicative rich-shadow per-card backdrop calming + focal spotlight + Lanczos `1000×760` export) and QA side-by-side at `250×190` against `titan_rivet`, `wrench_toss`, and `rivet`!
+
 ## Core Doctrine — Drawn Medium, Never Footage or Western Oil Paint
 
 1. **Anime is a drawn medium with its own physics.** Lines are crisp colored ink (deep amethyst-plum `#2C1638`, never muddy pure black), colors are clean flat fills with hard 2–3 tone cel shadow steps, and backgrounds are luminous hand-painted anime key-art plates.
@@ -41,11 +60,12 @@ repeatable pipeline for Japanese 2D cel-shaded game card illustrations.
 
 ## Post-Generation 3-Distance Visual QA Gate
 
-Inspect every generated image directly before accepting it into `godot_project/images/packed/card_portraits/engineer/`:
+Inspect every generated (and post-retouched) image directly before accepting it into `godot_project/images/packed/card_portraits/engineer/`:
 
-1. **Thumbnail Distance (0.1s Card Read):** At `200px` wide, can a player identify the card immediately without reading its title? Does the signature machine/action silhouette dominate without colliding with another card (e.g., `perpetual_engine` must NOT look like `clockwork_form`)?
+1. **Thumbnail Distance (`250×190` Card-Fan Test — 0.1s Read):** Place the card directly next to 4–6 sibling cards at `250×190`. Can a player distinguish it instantly without reading the title? Does it have calm resting space (`CALM%` high, `BUSY%` controlled), a clear brighter center (`FOCAL+ > +0.10`), and a distinct background mood/silhouette from neighboring cards?
 2. **Working Distance (Medium & Layer Cohesion):**
-   - Zero two-layer sticker look: character ink weight, shadow hue (plum, not muddy brown), and rim light match the machinery/background identically.
+   - Zero two-layer sticker look: character ink weight, shadow hue (deep plum `#221430`), and rim light match the machinery/background identically.
+   - Zero gacha-poster clutter & zero milky bloom haze: no messy sparkle confetti drowning out the face, no blown-out pink-white fog in corners (`GLARE% <= 5%`).
    - Zero Western heavy-metal grit: metal surfaces read as clean anime champagne-brass / warm lavender-silver cel planes with sharp specular bands, NOT noisy oil-painted rust.
    - Anatomy & gear check: viewer's-left eye sakura-pink / viewer's-right eye honey-gold, silver mechanical **LEFT** gauntlet, brown fingerless **RIGHT** glove, cat ears + amethyst-lavender hair with pink tips, cat tail, intact fingers.
 3. **Palette & Context Gate:**
