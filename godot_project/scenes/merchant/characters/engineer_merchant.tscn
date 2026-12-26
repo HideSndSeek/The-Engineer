@@ -108,6 +108,15 @@ texture = ExtResource("9_ribr")
 centered = false
 offset = Vector2(-10, -25)
 
+[node name="ArmLUpperPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
+position = Vector2(42, -230)
+
+[node name="ArmLUpper" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/ArmLUpperPivot"]
+material = SubResource("ShaderMat_merchant")
+texture = ExtResource("22_arml_up")
+centered = false
+offset = Vector2(-26, -22)
+
 [node name="Torso" type="Sprite2D" parent="Visuals/Hip/TorsoPivot"]
 material = SubResource("ShaderMat_merchant")
 texture = ExtResource("10_torso")
@@ -157,15 +166,6 @@ texture = ExtResource("15_blink")
 centered = false
 offset = Vector2(-80, -135)
 
-[node name="ArmLUpperPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
-position = Vector2(54, -230)
-
-[node name="ArmLUpper" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/ArmLUpperPivot"]
-material = SubResource("ShaderMat_merchant")
-texture = ExtResource("22_arml_up")
-centered = false
-offset = Vector2(-28, -19)
-
 [node name="WrenchPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
 position = Vector2(-90, -104)
 
@@ -192,18 +192,18 @@ centered = false
 offset = Vector2(-80, -19)
 
 [node name="ArmLPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
-position = Vector2(54, -230)
+position = Vector2(68, -139)
 
 [node name="ArmL" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/ArmLPivot"]
 material = SubResource("ShaderMat_merchant")
 texture = ExtResource("18_arml")
 centered = false
-offset = Vector2(-28, -19)
+offset = Vector2(-42, -110)
 
 [node name="GauntletGlow" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/ArmLPivot"]
 modulate = Color(0.96, 0.68, 1.0, 0.0)
 material = ExtResource("21_add")
-position = Vector2(72, 14)
+position = Vector2(58, -77)
 scale = Vector2(0.42, 0.42)
 texture = ExtResource("19_gear_small")
 
