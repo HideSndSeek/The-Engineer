@@ -83,6 +83,7 @@ public sealed class Engineer : CharacterModel
         "res://images/vfx/engineer/eng_vfx_cog_particle.png",
         "res://images/vfx/engineer/eng_vfx_smith_burst.png",
         "res://images/characters/engineer/rig/eng_expr_blink.png",
+        "res://images/characters/engineer/rig/eng_expr_focus.png",
         "res://images/characters/engineer/rig/eng_expr_happy.png",
         "res://images/characters/engineer/rig/eng_expr_wince.png",
         "res://images/characters/engineer/rig/eng_expr_sleep.png",
