@@ -5,3 +5,4 @@ dist/
 godot_project/.godot/
 *.import
 .DS_Store
+dsh_card_art_candidates/
