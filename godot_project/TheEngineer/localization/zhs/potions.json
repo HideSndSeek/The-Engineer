@@ -1,8 +1,9 @@
 {
-  "LIQUID_BRASS.description": "将[blue]{Cards}[/blue]张[gold]已升级的齿轮[/gold]加入你的[gold]手牌[/gold]。",
+  "LIQUID_BRASS.description": "将[blue]{Cards}[/blue]张[gold]已升级的齿轮[/gold]加入你的[gold]手牌[/gold]。本场战斗中，每当你打出一张[gold]齿轮[/gold]，随机[gold]升级[/gold]你[gold]手牌[/gold]中的[blue]{LiquidBrassPower}[/blue]张牌。",
   "LIQUID_BRASS.title": "液态黄铜",
-  "TINKERS_FLASK.description": "本场战斗中，[gold]升级[/gold]你[gold]手牌[/gold]中的所有牌。",
-  "TINKERS_FLASK.title": "工匠药瓶",
+  "TINKERS_FLASK.description": "选择你[gold]手牌[/gold]中的[blue]1[/blue]张牌，在本场战斗中将其[gold]升级[/gold]，并将[blue]{Cards}[/blue]张它的复制品加入你的[gold]手牌[/gold]。",
+  "TINKERS_FLASK.selectionPrompt": "选择一张牌升级并复制",
+  "TINKERS_FLASK.title": "双铸药瓶",
   "TORQUE_OIL.description": "获得[blue]{TorquePower}[/blue]层[gold]扭矩[/gold]。",
   "TORQUE_OIL.title": "扭矩机油"
 }

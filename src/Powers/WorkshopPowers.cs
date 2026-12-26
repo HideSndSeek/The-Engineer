@@ -514,3 +514,22 @@ public sealed class MasterAssemblyPower : EngineerPowerModel
         }
     }
 }
+
+// Liquid Brass (Potion Buff): Whenever you play a Cog this combat, Upgrade X random cards in your Hand.
+public sealed class LiquidBrassPower : EngineerPowerModel
+{
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Counter;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>();
+
+    public override Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    {
+        if (cardPlay.Card is not Cog || cardPlay.Card.Owner.Creature != Owner || Owner.Player == null)
+        {
+            return Task.CompletedTask;
+        }
+        Flash();
+        EngineerHooks.UpgradeRandomCardsInHand(Owner.Player, Amount);
+        return Task.CompletedTask;
+    }
+}

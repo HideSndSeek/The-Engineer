@@ -9,7 +9,7 @@ public sealed class EngineerPotionPool : PotionPoolModel
 {
     public override string EnergyColorName => "engineer";
 
-    public override Color LabOutlineColor => new Color("2AEBBE");
+    public override Color LabOutlineColor => new Color("E492F5");
 
     protected override IEnumerable<PotionModel> GenerateAllPotions() => new PotionModel[]
     {
