@@ -64,6 +64,7 @@ public sealed class Rivet : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        EngineerCardVfx.PlayTitanRivetSlam(cardPlay.Target, mega: false);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay)
             .Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt", null, "blunt_attack.mp3").Execute(choiceContext);
         await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Hand, DynamicVars.Cards.IntValue);
@@ -145,6 +146,7 @@ public sealed class TitanRivet : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        EngineerCardVfx.PlayTitanRivetSlam(cardPlay.Target, mega: true);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay)
             .Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt", null, "heavy_attack.mp3").Execute(choiceContext);
         await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Hand, DynamicVars.Cards.IntValue, upgraded: true);
@@ -170,6 +172,7 @@ public sealed class PerpetualEngine : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
+        EngineerCardVfx.PlayCelestialMandala(Owner.Creature, grand: true);
         await CreatureCmd.TriggerAnim(Owner.Creature, "PowerUp", Owner.Character.PowerUpAnimDelay);
         await PowerCmd.Apply<PerpetualEnginePower>(choiceContext, Owner.Creature, DynamicVars["PerpetualEnginePower"].BaseValue, Owner.Creature, this);
     }

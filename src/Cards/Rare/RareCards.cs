@@ -52,6 +52,7 @@ public sealed class WreckingBall : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        EngineerCardVfx.PlayHeavyCrusherImpact(new[] { cardPlay.Target }, mega: true);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
@@ -80,6 +81,7 @@ public sealed class HydraulicPress : EngineerCardModel
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         decimal blk = DynamicVars.CalculatedBlock.Calculate(cardPlay.Target);
+        EngineerCardVfx.PlayHeavyCrusherImpact(new[] { cardPlay.Target }, mega: true);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay)
             .Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
         if (blk > 0m)
@@ -130,6 +132,7 @@ public sealed class PrototypeCannon : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        EngineerCardVfx.PlayThermalBeam(Owner.Creature, new[] { cardPlay.Target }, wide: CurrentUpgradeLevel >= 3);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
@@ -158,6 +161,7 @@ public sealed class MasterworkStrike : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        EngineerCardVfx.PlayCrescentSlash(cardPlay.Target, surgical: true);
         await DamageCmd.Attack(DynamicVars.CalculatedDamage).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
@@ -200,6 +204,7 @@ public sealed class Demolish : EngineerCardModel
                 await CreatureCmd.LoseBlock(choiceContext, enemy, enemy.Block, Owner.Creature);
             }
         }
+        EngineerCardVfx.PlayHeavyCrusherImpact(enemies, mega: true);
         AttackCommand cmd = await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay)
             .TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
         foreach (var r in cmd.Results.SelectMany(x => x))
@@ -241,6 +246,7 @@ public sealed class ChainReaction : EngineerCardModel
             await CardCmd.Exhaust(choiceContext, cog);
         }
         int hits = 1 + cogs.Count;
+        EngineerCardVfx.PlayShrapnelBarrage(Owner.Creature, new[] { cardPlay.Target });
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).WithHitCount(hits)
             .FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
     }
@@ -261,6 +267,7 @@ public sealed class GyroSlash : EngineerCardModel
         int torque = EngineerHooks.GetTorqueAmount(Owner.Creature);
         if (CombatState != null)
         {
+            EngineerCardVfx.PlayGyroSawSweep(Owner.Creature, CombatState.HittableEnemies);
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay)
                 .TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
         }
@@ -301,10 +308,12 @@ public sealed class SiegeEngine : EngineerCardModel
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         if (IsFreeNow && CombatState != null)
         {
+            EngineerCardVfx.PlayThermalBeam(Owner.Creature, CombatState.HittableEnemies, wide: true);
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
         }
         else
         {
+            EngineerCardVfx.PlayThermalBeam(Owner.Creature, new[] { cardPlay.Target }, wide: true);
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
         }
     }
@@ -332,6 +341,8 @@ public sealed class ThermalLance : EngineerCardModel
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         int torque = EngineerHooks.GetTorqueAmount(Owner.Creature);
+        var beamTargets = (torque > 0 && CombatState != null) ? CombatState.HittableEnemies : (IEnumerable<Creature>)new[] { cardPlay.Target };
+        EngineerCardVfx.PlayThermalBeam(Owner.Creature, beamTargets, wide: torque > 0);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
         if (torque > 0)
         {
@@ -368,6 +379,7 @@ public sealed class PrototypeVault : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         decimal blk = DynamicVars.CalculatedBlock.Calculate(cardPlay.Target);
+        EngineerCardVfx.PlayHexAegisShield(Owner.Creature, mega: true);
         await CreatureCmd.GainBlock(Owner.Creature, blk, ValueProp.Move, cardPlay);
     }
 
@@ -392,6 +404,7 @@ public sealed class MasterBlueprint : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
+        EngineerCardVfx.PlayOverclockSurge(Owner.Creature);
         EngineerHooks.UpgradeAllCardsInHand(Owner, exclude: this);
         int upgInHand = EngineerHooks.GetUpgradedCardsInHand(Owner, exclude: this);
         if (upgInHand > 0)
@@ -469,6 +482,7 @@ public sealed class Overdrive : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
+        EngineerCardVfx.PlayOverclockSurge(Owner.Creature);
         await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
         await PowerCmd.Apply<OverdrivePower>(choiceContext, Owner.Creature, 1m, Owner.Creature, this);
         if (CombatState != null)
@@ -530,6 +544,7 @@ public sealed class EmergencyBulkhead : EngineerCardModel, ITorqueExemptCard
         decimal amt = DynamicVars.CalculatedBlock.Calculate(cardPlay.Target);
         if (amt > 0m)
         {
+            EngineerCardVfx.PlayHexAegisShield(Owner.Creature, mega: amt >= 16m);
             await CreatureCmd.GainBlock(Owner.Creature, amt, ValueProp.Unpowered, cardPlay);
         }
     }
@@ -596,6 +611,7 @@ public sealed class ClockworkForm : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
+        EngineerCardVfx.PlayCelestialMandala(Owner.Creature, grand: true);
         await CreatureCmd.TriggerAnim(Owner.Creature, "PowerUp", Owner.Character.PowerUpAnimDelay);
         await PowerCmd.Apply<ClockworkFormPower>(choiceContext, Owner.Creature, DynamicVars["ClockworkFormPower"].BaseValue, Owner.Creature, this);
     }
@@ -611,6 +627,7 @@ public sealed class OverclockEngine : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
+        EngineerCardVfx.PlayOverclockSurge(Owner.Creature);
         await PowerCmd.Apply<OverclockEnginePower>(choiceContext, Owner.Creature, DynamicVars["OverclockEnginePower"].BaseValue, Owner.Creature, this);
     }
 
@@ -649,6 +666,7 @@ public sealed class IronFortress : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
+        EngineerCardVfx.PlayHexAegisShield(Owner.Creature, mega: true);
         await PowerCmd.Apply<PlatingPower>(choiceContext, Owner.Creature, DynamicVars["PlatingPower"].BaseValue, Owner.Creature, this);
         await PowerCmd.Apply<IronFortressPower>(choiceContext, Owner.Creature, DynamicVars["IronFortressPower"].BaseValue, Owner.Creature, this);
     }

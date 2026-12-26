@@ -295,21 +295,49 @@ internal static class EngineerCardHasPortraitPatch
     }
 }
 
-// 9. Relic Icon & Outline patches for Engineer relics
+// 9. Relic Icon & Outline patches for Engineer relics + Yummy Cookie character symmetry!
+internal static class EngineerYummyCookieHelper
+{
+    internal const string CookieBaseName = "yummy_cookie_engineer";
+    internal const string CookieIconPath = "res://images/relics/yummy_cookie_engineer.png";
+    internal const string CookieOutlinePath = "res://images/relics/yummy_cookie_engineer_outline.png";
+
+    internal static bool IsEngineerCookie(RelicModel relic)
+    {
+        if (relic is not YummyCookie cookie) return false;
+        if (cookie.Owner?.Character is Engineer) return true;
+        var cachedField = AccessTools.Field(typeof(YummyCookie), "_cachedRandomCharacter");
+        if (cachedField?.GetValue(cookie) is Engineer) return true;
+        return false;
+    }
+}
+
+[HarmonyPatch(typeof(YummyCookie), "get_IconBaseName")]
+internal static class EngineerYummyCookieIconBaseNamePatch
+{
+    private static void Postfix(YummyCookie __instance, ref string __result)
+    {
+        if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
+        {
+            __result = EngineerYummyCookieHelper.CookieBaseName;
+        }
+    }
+}
+
 [HarmonyPatch(typeof(RelicModel), "get_Icon")]
 internal static class EngineerRelicIconPatch
 {
     private static bool Prefix(RelicModel __instance, ref Texture2D __result)
     {
-        if (__instance is not EngineerRelicModel engRelic)
+        if (__instance is EngineerRelicModel engRelic)
         {
-            return true;
+            Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomIconPath);
+            if (tex != null) { __result = tex; return false; }
         }
-        Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomIconPath);
-        if (tex != null)
+        else if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
         {
-            __result = tex;
-            return false;
+            Texture2D? tex = EngineerTextureCache.Load(EngineerYummyCookieHelper.CookieIconPath);
+            if (tex != null) { __result = tex; return false; }
         }
         return true;
     }
@@ -320,15 +348,15 @@ internal static class EngineerRelicBigIconPatch
 {
     private static bool Prefix(RelicModel __instance, ref Texture2D __result)
     {
-        if (__instance is not EngineerRelicModel engRelic)
+        if (__instance is EngineerRelicModel engRelic)
         {
-            return true;
+            Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomIconPath);
+            if (tex != null) { __result = tex; return false; }
         }
-        Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomIconPath);
-        if (tex != null)
+        else if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
         {
-            __result = tex;
-            return false;
+            Texture2D? tex = EngineerTextureCache.Load(EngineerYummyCookieHelper.CookieIconPath);
+            if (tex != null) { __result = tex; return false; }
         }
         return true;
     }
@@ -339,16 +367,17 @@ internal static class EngineerRelicOutlinePatch
 {
     private static bool Prefix(RelicModel __instance, ref Texture2D __result)
     {
-        if (__instance is not EngineerRelicModel engRelic)
+        if (__instance is EngineerRelicModel engRelic)
         {
-            return true;
+            Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomOutlinePath)
+                          ?? EngineerTextureCache.Load(engRelic.CustomIconPath);
+            if (tex != null) { __result = tex; return false; }
         }
-        Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomOutlinePath)
-                      ?? EngineerTextureCache.Load(engRelic.CustomIconPath);
-        if (tex != null)
+        else if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
         {
-            __result = tex;
-            return false;
+            Texture2D? tex = EngineerTextureCache.Load(EngineerYummyCookieHelper.CookieOutlinePath)
+                          ?? EngineerTextureCache.Load(EngineerYummyCookieHelper.CookieIconPath);
+            if (tex != null) { __result = tex; return false; }
         }
         return true;
     }
@@ -412,7 +441,49 @@ internal static class EngineerPotionOutlinePatch
     }
 }
 
-// 11. Power Icon patches
+// 11. Power Icon & Path patches (covers combat buff bar, hovertips, and card tooltips!)
+[HarmonyPatch(typeof(PowerModel), "get_PackedIconPath")]
+internal static class EngineerPowerPackedIconPathPatch
+{
+    private static bool Prefix(PowerModel __instance, ref string __result)
+    {
+        if (__instance is EngineerPowerModel engPow && ResourceLoader.Exists(engPow.CustomIconPath))
+        {
+            __result = engPow.CustomIconPath;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PowerModel), "get_IconPath")]
+internal static class EngineerPowerIconPathPatch
+{
+    private static bool Prefix(PowerModel __instance, ref string __result)
+    {
+        if (__instance is EngineerPowerModel engPow && ResourceLoader.Exists(engPow.CustomIconPath))
+        {
+            __result = engPow.CustomIconPath;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PowerModel), "get_ResolvedBigIconPath")]
+internal static class EngineerPowerResolvedBigIconPathPatch
+{
+    private static bool Prefix(PowerModel __instance, ref string __result)
+    {
+        if (__instance is EngineerPowerModel engPow && ResourceLoader.Exists(engPow.CustomIconPath))
+        {
+            __result = engPow.CustomIconPath;
+            return false;
+        }
+        return true;
+    }
+}
+
 [HarmonyPatch(typeof(PowerModel), "get_Icon")]
 internal static class EngineerPowerIconPatch
 {
@@ -810,24 +881,6 @@ internal static class EngineerRestSiteHealDirectPatch
         if (ch != null && ch.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
         {
             EngineerVisualsAnimator.PlayRestSiteOption(rig, "HEAL");
-        }
-    }
-}
-
-[HarmonyPatch(typeof(SmithRestSiteOption), "DoLocalPostSelectVfx")]
-internal static class EngineerRestSiteSmithDirectPatch
-{
-    private static readonly MethodInfo? OwnerGetter =
-        AccessTools.PropertyGetter(typeof(RestSiteOption), "Owner");
-
-    private static void Prefix(SmithRestSiteOption __instance)
-    {
-        Player? player = OwnerGetter?.Invoke(__instance, null) as Player;
-        if (player?.Character is not Engineer) return;
-        NRestSiteCharacter? ch = NRestSiteRoom.Instance?.GetCharacterForPlayer(player);
-        if (ch != null && ch.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
-        {
-            EngineerVisualsAnimator.PlayRestSiteOption(rig, "SMITH");
         }
     }
 }

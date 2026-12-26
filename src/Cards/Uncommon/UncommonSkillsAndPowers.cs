@@ -11,6 +11,7 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -156,6 +157,10 @@ public sealed class Blueprint : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         CardPile drawPile = PileType.Draw.GetPile(Owner);
+        if (drawPile.IsEmpty)
+        {
+            await CardPileCmd.ShuffleIfNecessary(choiceContext, Owner);
+        }
         var topCards = drawPile.Cards.Take(DynamicVars.Cards.IntValue).ToList();
         if (topCards.Count == 0) return;
 
@@ -163,7 +168,7 @@ public sealed class Blueprint : EngineerCardModel
         if (upgCandidates.Count > 0)
         {
             int maxUpg = Math.Min(DynamicVars["Upgrades"].IntValue, upgCandidates.Count);
-            var upgPrefs = new CardSelectorPrefs(SelectionScreenPrompt, maxUpg);
+            var upgPrefs = new CardSelectorPrefs(SelectionScreenPrompt, maxUpg) { Cancelable = false };
             var toUpgrade = (await CardSelectCmd.FromSimpleGrid(choiceContext, upgCandidates, Owner, upgPrefs)).ToList();
             foreach (CardModel c in toUpgrade)
             {
@@ -171,7 +176,10 @@ public sealed class Blueprint : EngineerCardModel
             }
         }
 
-        CardModel? pickedToHand = await CardSelectCmd.FromChooseACardScreen(choiceContext, topCards, Owner, canSkip: false);
+        // Use FromSimpleGrid (supports 1..N cards cleanly without FromChooseACardScreen's <3 cards ArgumentException!)
+        var handPrompt = new LocString("cards", "BLUEPRINT.handSelectionPrompt");
+        var handPrefs = new CardSelectorPrefs(handPrompt, 1) { Cancelable = false };
+        CardModel? pickedToHand = (await CardSelectCmd.FromSimpleGrid(choiceContext, topCards, Owner, handPrefs)).FirstOrDefault();
         if (pickedToHand != null)
         {
             await CardPileCmd.Add(pickedToHand, PileType.Hand);

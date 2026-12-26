@@ -102,6 +102,7 @@ public sealed class Jackhammer : EngineerCardModel
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         int torque = EngineerHooks.GetTorqueAmount(Owner.Creature);
+        EngineerCardVfx.PlayHeavyCrusherImpact(new[] { cardPlay.Target }, mega: false);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).WithHitCount(DynamicVars.HitCount.IntValue)
             .FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
         int cogs = DynamicVars.Cards.IntValue + (torque / 3);
@@ -129,6 +130,7 @@ public sealed class PrecisionCut : EngineerCardModel
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         bool bonus = EngineerHooks.HasPlayedUpgradedCardThisTurn(CombatState, Owner);
+        EngineerCardVfx.PlayCrescentSlash(cardPlay.Target, surgical: true);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
         if (bonus)
         {
@@ -191,6 +193,7 @@ public sealed class ScrapCannon : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        EngineerCardVfx.PlayShrapnelBarrage(Owner.Creature, new[] { cardPlay.Target });
         await DamageCmd.Attack(DynamicVars.CalculatedDamage).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
     }
 
@@ -219,6 +222,8 @@ public sealed class Discharge : EngineerCardModel, ITorqueMultiplier
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         int torque = EngineerHooks.GetTorqueAmount(Owner.Creature);
+        var othersForVfx = CombatState != null ? CombatState.HittableEnemies.Where(e => e != cardPlay.Target) : Enumerable.Empty<Creature>();
+        EngineerCardVfx.PlayTeslaDischarge(Owner.Creature, cardPlay.Target, torque > 0 ? othersForVfx : Enumerable.Empty<Creature>());
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
         if (torque > 0 && CombatState != null)
         {
@@ -260,6 +265,7 @@ public sealed class Overpressure : EngineerCardModel
     {
         if (CombatState != null)
         {
+            EngineerCardVfx.PlayHeavyCrusherImpact(CombatState.HittableEnemies, mega: true);
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
         }
     }
@@ -301,6 +307,7 @@ public sealed class PrototypeMortar : EngineerCardModel, IEngineerTorqueSpentLis
     {
         if (CombatState != null)
         {
+            EngineerCardVfx.PlayShrapnelBarrage(Owner.Creature, CombatState.HittableEnemies);
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
         }
     }
@@ -326,6 +333,7 @@ public sealed class RivetGun : EngineerCardModel
         int x = ResolveEnergyXValue();
         if (x > 0)
         {
+            EngineerCardVfx.PlayShrapnelBarrage(Owner.Creature, new[] { cardPlay.Target });
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).WithHitCount(x)
                 .FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
             await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Hand, x);
@@ -384,6 +392,7 @@ public sealed class ChainSaw : EngineerCardModel
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         int hits = Math.Max(1, (int)((CalculatedVar)DynamicVars["CalculatedHits"]).Calculate(cardPlay.Target));
+        EngineerCardVfx.PlayGyroSawSweep(Owner.Creature, new[] { cardPlay.Target });
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).WithHitCount(hits)
             .FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
     }

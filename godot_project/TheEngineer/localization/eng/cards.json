@@ -6,6 +6,7 @@
   "BACKUP_GENERATOR.description": "Gain {Energy:energyIcons()}.{InCombat:\n(Grants {TorquePower:diff()} [gold]Torque[/gold])|}\nWhen [gold]Retained[/gold], gains +{Charge:diff()} [gold]Torque[/gold] this combat.",
   "BACKUP_GENERATOR.title": "Backup Generator",
   "BLUEPRINT.description": "Look at the top {Cards:diff()} cards of your [gold]Draw Pile[/gold].\n[gold]Upgrade[/gold] {Upgrades:diff()} of them, then put 1 of them into your [gold]Hand[/gold].",
+  "BLUEPRINT.handSelectionPrompt": "Choose 1 card to put into your Hand.",
   "BLUEPRINT.selectionScreenPrompt": "Choose card(s) to Upgrade.",
   "BLUEPRINT.title": "Blueprint",
   "BULKHEAD.description": "Gain {Block:diff()} [gold]Block[/gold].\nAt the start of your next turn, gain [gold]Torque[/gold] equal to half your remaining [gold]Block[/gold] (up to {BulkheadPower:diff()}).",
