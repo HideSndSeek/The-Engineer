@@ -26,7 +26,7 @@
 
 ## Approved Golden Style Anchors (Always Reference These, Never Drifted Cards)
 
-- **Character Turnaround / Portrait Anchor**: `godot_project/images/ui/character_select/engineer_select_bg.png`
+- **Character Turnaround / Portrait Anchor**: `godot_project/images/characters/engineer/engineer_select_bg.png`
 - **Ancient Full-Art (`606×852`) Gold Standard**: `godot_project/images/packed/card_portraits/engineer/titan_rivet.png`
 - **Action Character Card Gold Standards (`500×380`)**:
   - `strike_engineer.png` (dynamic slash arc + shared warm starlight)
