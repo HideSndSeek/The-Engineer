@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -21,11 +22,17 @@ public interface ITorqueExemptCard { }
 
 public sealed class TorquePower : EngineerPowerModel
 {
-    private class Data
+    private sealed class PlayTorqueState
     {
-        public CardPlay? activeCardPlay;
-        public int amountWhenCardStarted;
-        public bool usedOnActivePlay;
+        public int AmountWhenCardStarted;
+        public bool UsedOnActivePlay;
+    }
+
+    private sealed class Data
+    {
+        // Keyed per CardPlay by object reference so nested plays, Echo Form, or any interrupted/faulted card
+        // can NEVER wedge TorquePower into an unconsumable state for the rest of combat!
+        public readonly Dictionary<CardPlay, PlayTorqueState> ActivePlays = new(ReferenceEqualityComparer.Instance);
     }
 
     public override PowerType Type => PowerType.Buff;
@@ -50,7 +57,7 @@ public sealed class TorquePower : EngineerPowerModel
 
     public override Task BeforeCardPlayed(CardPlay cardPlay)
     {
-        if (cardPlay.Card.Owner.Creature != Owner || Amount <= 0)
+        if (cardPlay?.Card?.Owner?.Creature != Owner || Amount <= 0)
         {
             return Task.CompletedTask;
         }
@@ -59,12 +66,11 @@ public sealed class TorquePower : EngineerPowerModel
             return Task.CompletedTask;
         }
         Data data = GetInternalData<Data>();
-        if (data.activeCardPlay == null)
+        data.ActivePlays[cardPlay] = new PlayTorqueState
         {
-            data.activeCardPlay = cardPlay;
-            data.amountWhenCardStarted = Amount;
-            data.usedOnActivePlay = false;
-        }
+            AmountWhenCardStarted = Amount,
+            UsedOnActivePlay = false
+        };
         return Task.CompletedTask;
     }
 
@@ -87,10 +93,10 @@ public sealed class TorquePower : EngineerPowerModel
         {
             return Amount * mult;
         }
-        if (data.activeCardPlay != null && cardPlay == data.activeCardPlay)
+        if (data.ActivePlays.TryGetValue(cardPlay, out PlayTorqueState? state))
         {
-            data.usedOnActivePlay = true;
-            return data.amountWhenCardStarted * mult;
+            state.UsedOnActivePlay = true;
+            return state.AmountWhenCardStarted * mult;
         }
         return 0m;
     }
@@ -115,26 +121,28 @@ public sealed class TorquePower : EngineerPowerModel
         {
             return Amount;
         }
-        if (data.activeCardPlay != null && cardPlay == data.activeCardPlay)
+        if (data.ActivePlays.TryGetValue(cardPlay, out PlayTorqueState? state))
         {
-            data.usedOnActivePlay = true;
-            return data.amountWhenCardStarted;
+            state.UsedOnActivePlay = true;
+            return state.AmountWhenCardStarted;
         }
         return 0m;
     }
 
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        Data data = GetInternalData<Data>();
-        if (cardPlay != data.activeCardPlay)
+        if (cardPlay == null)
         {
             return;
         }
-        int spent = data.usedOnActivePlay ? data.amountWhenCardStarted : 0;
-        data.activeCardPlay = null;
-        data.amountWhenCardStarted = 0;
-        data.usedOnActivePlay = false;
+        Data data = GetInternalData<Data>();
+        if (!data.ActivePlays.TryGetValue(cardPlay, out PlayTorqueState? state))
+        {
+            return;
+        }
+        data.ActivePlays.Remove(cardPlay);
 
+        int spent = state.UsedOnActivePlay ? state.AmountWhenCardStarted : 0;
         if (spent <= 0)
         {
             return;
@@ -161,5 +169,15 @@ public sealed class TorquePower : EngineerPowerModel
         {
             await EngineerHooks.NotifyTorqueSpent(choiceContext, Owner.Player, spent, cardPlay.Card);
         }
+    }
+
+    public override Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (side == CombatSide.Player)
+        {
+            // Defensive cleanup of any stale entries from interrupted card plays
+            GetInternalData<Data>().ActivePlays.Clear();
+        }
+        return Task.CompletedTask;
     }
 }

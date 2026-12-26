@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Combat;
@@ -9,6 +10,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
 using TheEngineer.Cards.BasicAndAncient;
@@ -130,6 +132,43 @@ public static class EngineerHooks
         await PowerCmd.Apply<TorquePower>(choiceContext, target, amount, applier ?? target, source);
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Task AddGeneratedCardsDirect(List<CardModel> cogs, PileType pileType, Player creator) =>
+        CardPileCmd.AddGeneratedCardsToCombat(cogs, pileType, creator);
+
+    private static async Task AddGeneratedCardsFallback(List<CardModel> cogs, PileType pileType, Player creator)
+    {
+        MethodInfo? batchMethod = typeof(CardPileCmd)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .FirstOrDefault(m =>
+            {
+                if (m.Name != "AddGeneratedCardsToCombat") return false;
+                var ps = m.GetParameters();
+                return ps.Length >= 3
+                    && typeof(IEnumerable<CardModel>).IsAssignableFrom(ps[0].ParameterType)
+                    && ps[1].ParameterType == typeof(PileType)
+                    && ps[2].ParameterType == typeof(Player)
+                    && ps.Skip(3).All(p => p.HasDefaultValue);
+            });
+
+        if (batchMethod != null)
+        {
+            var ps = batchMethod.GetParameters();
+            object?[] args = new object?[ps.Length];
+            args[0] = cogs;
+            args[1] = pileType;
+            args[2] = creator;
+            for (int i = 3; i < ps.Length; i++) args[i] = ps[i].DefaultValue;
+            if (batchMethod.Invoke(null, args) is Task task)
+            {
+                await task;
+                return;
+            }
+        }
+
+        await CardPileCmd.Add(cogs, pileType);
+    }
+
     public static async Task<IReadOnlyList<CardModel>> CreateCogs(
         Player owner,
         ICombatState? combatState,
@@ -152,7 +191,27 @@ public static class EngineerHooks
             }
             cogs.Add(cog);
         }
-        await CardPileCmd.AddGeneratedCardsToCombat(cogs, pileType, creator ?? owner);
+        Player effectiveCreator = creator ?? owner;
+        try
+        {
+            await AddGeneratedCardsDirect(cogs, pileType, effectiveCreator);
+        }
+        catch (MissingMethodException mmex)
+        {
+            Log.Warn($"[TheEngineer] CreateCogs direct overload mismatch ({mmex.Message}); using reflection fallback.");
+            try
+            {
+                await AddGeneratedCardsFallback(cogs, pileType, effectiveCreator);
+            }
+            catch (Exception fallbackEx)
+            {
+                Log.Error($"[TheEngineer] CreateCogs fallback failed: {fallbackEx}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"[TheEngineer] CreateCogs error (prevented card softlock): {ex}");
+        }
         return cogs;
     }
 
@@ -257,14 +316,16 @@ public static class EngineerHooks
         {
             if (power is IEngineerTorqueSpentListener listener)
             {
-                await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent);
+                try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent); }
+                catch (Exception ex) { Log.Error($"[TheEngineer] Error in power TorqueSpent listener {power.GetType().Name}: {ex}"); }
             }
         }
         foreach (RelicModel relic in owner.Relics.ToList())
         {
             if (relic is IEngineerTorqueSpentListener listener)
             {
-                await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent);
+                try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent); }
+                catch (Exception ex) { Log.Error($"[TheEngineer] Error in relic TorqueSpent listener {relic.GetType().Name}: {ex}"); }
             }
         }
         if (owner.PlayerCombatState != null)
@@ -273,7 +334,8 @@ public static class EngineerHooks
             {
                 if (combatCard is IEngineerTorqueSpentListener listener)
                 {
-                    await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent);
+                    try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent); }
+                    catch (Exception ex) { Log.Error($"[TheEngineer] Error in card TorqueSpent listener {combatCard.GetType().Name}: {ex}"); }
                 }
             }
         }

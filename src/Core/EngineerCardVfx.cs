@@ -40,18 +40,24 @@ public static class EngineerCardVfx
     {
         try
         {
-            if (TestMode.IsOn) return;
-            if (!NGame.IsMainThread())
-            {
-                Callable.From(() => SafePlay(name, impl)).CallDeferred();
-                return;
-            }
-            impl();
+            SafePlayInner(name, impl);
         }
         catch (Exception ex)
         {
             Log.Warn($"[TheEngineer] Card VFX '{name}' safely skipped: {ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SafePlayInner(string name, Action impl)
+    {
+        if (TestMode.IsOn) return;
+        if (!NGame.IsMainThread())
+        {
+            Callable.From(() => SafePlay(name, impl)).CallDeferred();
+            return;
+        }
+        impl();
     }
 
     private static Control? GetVfxContainer()

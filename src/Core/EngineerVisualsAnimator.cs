@@ -22,7 +22,7 @@ public static class EngineerVisualsAnimator
     public enum RigContext { Combat, RestSite, Merchant }
     public enum RestHoverMode { None, Heal, Smith, Other }
 
-    private enum ExprKind { None, Focus, Blink, Happy, Cozy, Tired, Wince, Sleep, Dead }
+    private enum ExprKind { None, Focus, Blink, Happy, Cozy, Wince, Sleep, Dead }
 
     private enum ActionKind
     {
@@ -128,8 +128,8 @@ public static class EngineerVisualsAnimator
         public float Elapsed;
 
         public bool WrenchIsBehindTorso;
-        // 18 Independent Spring-Damper Articulated Channels!
-        public Spring1D RootDx, RootDy, BodyRot;
+        // 19 Independent Spring-Damper Articulated Channels (incl. subtle volume-preserving SquashX)!
+        public Spring1D RootDx, RootDy, BodyRot, SquashX;
         public Spring1D LegScaleY, LegLRot, LegRRot;
         public Spring1D TorsoRot;
         public Spring1D ArmRRot, ArmLRot;
@@ -139,6 +139,18 @@ public static class EngineerVisualsAnimator
         public Spring1D EarLRot, EarRRot, AhogeRot;
 
         public float PrevTorsoRot, PrevRootDx, PrevRootDy;
+    }
+
+    private static float EaseInQuad(float x) => x * x;
+    private static float EaseOutQuad(float x) => 1f - (1f - x) * (1f - x);
+    private static float EaseInCubic(float x) => x * x * x;
+    private static float EaseOutCubic(float x) { float u = 1f - x; return 1f - u * u * u; }
+    private static float EaseOutQuart(float x) { float u = 1f - x; return 1f - u * u * u * u; }
+    private static float EaseInOutSine(float x) => 0.5f - 0.5f * Mathf.Cos(x * Mathf.Pi);
+    private static float EaseOutBack(float x, float overshoot = 1.45f)
+    {
+        float u = x - 1f;
+        return 1f + (overshoot + 1f) * u * u * u + overshoot * u * u;
     }
 
     private const float RestHipY = -286f;
@@ -207,7 +219,6 @@ public static class EngineerVisualsAnimator
         ExprKind.Blink => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_blink.png"),
         ExprKind.Happy => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_happy.png"),
         ExprKind.Cozy => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_cozy.png"),
-        ExprKind.Tired => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_tired.png"),
         ExprKind.Wince => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_wince.png"),
         ExprKind.Sleep => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_sleep.png"),
         ExprKind.Dead => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_dead.png"),
@@ -310,7 +321,7 @@ public static class EngineerVisualsAnimator
         st.ArmLRot.Reset(isRestSite ? -26f : 0f);
         st.WrenchRot.Reset(isRestSite ? 58f : 0f);
         st.WrenchDropBlend.Reset(0f);
-        st.RootDx.Reset(0f); st.RootDy.Reset(0f); st.BodyRot.Reset(0f);
+        st.RootDx.Reset(0f); st.RootDy.Reset(0f); st.BodyRot.Reset(0f); st.SquashX.Reset(1.0f);
         st.HeadRot.Reset(0f); st.HeadDy.Reset(0f);
         st.TailRot.Reset(0f); st.HairRot.Reset(0f); st.RibbonRot.Reset(0f);
         st.EarLRot.Reset(0f); st.EarRRot.Reset(0f); st.AhogeRot.Reset(0f);
@@ -355,13 +366,6 @@ public static class EngineerVisualsAnimator
         st.Elapsed += dt;
         float t = st.Elapsed;
 
-        bool isLowHp = false;
-        if (!st.IsDead && st.Context == RigContext.Combat && st.BoundCreature != null && st.BoundCreature.MaxHp > 0)
-        {
-            float ratio = (float)st.BoundCreature.CurrentHp / st.BoundCreature.MaxHp;
-            isLowHp = ratio > 0f && ratio <= 0.30f;
-        }
-
         // Smooth shader uniforms
         float targetTorque = st.IsDead ? 0f : st.TargetTorqueGlow;
         if (st.Context == RigContext.RestSite && st.RestHover == RestHoverMode.Smith) targetTorque = 0.72f;
@@ -387,7 +391,7 @@ public static class EngineerVisualsAnimator
         // ------------------------------------------------------------
         // 1. BASE MULTI-LIMB POSTURE TARGETS (ZERO CLIPPING, HUMAN ANATOMY!)
         // ------------------------------------------------------------
-        float tRootDx = 0f, tRootDy = 0f, tBodyRot = 0f;
+        float tRootDx = 0f, tRootDy = 0f, tBodyRot = 0f, tSquashX = 1.0f;
         float tLegSy = 1.0f, tLegL = 0f, tLegR = 0f;
         float tTorso = 0f;
         float tArmR = 0f, tArmL = 0f;
@@ -439,21 +443,21 @@ public static class EngineerVisualsAnimator
         }
         else if (st.Context == RigContext.RestSite)
         {
-            // Campfire Log Seat: Hips rest naturally ON the campfire log, free left hand warming clear of wrench!
-            float cb = Mathf.Sin(t * 1.70f);
-            float cs = Mathf.Sin(t * 0.92f + 0.4f);
+            // Campfire Log Seat: Asymmetric calm breathing, subtle hand-warming sway, 0px ArmL/Wrench overlap!
+            float cb = Mathf.Sin(t * 1.62f) + 0.16f * Mathf.Sin(t * 3.24f - 0.55f);
+            float cs = Mathf.Sin(t * 0.84f + 0.35f);
             tRootDy = 0f;
-            tLegSy = 0.86f + cb * 0.012f; tLegL = 8f; tLegR = 4f;
-            tTorso = 5f + cs * 1.8f;
-            tArmR = 20f + cb * 1.8f;
-            tWrenchRot = 58f - cb * 1.5f;
-            tArmL = -26f + Mathf.Sin(t * 1.85f) * 5.0f;
-            tHead = 3f + Mathf.Sin(t * 1.70f - 0.55f) * 2.2f; tHeadDy = -cb * 1.6f;
-            tTail = Mathf.Sin(t * 1.65f) * 12f;
-            tHair = Mathf.Sin(t * 1.70f - 0.7f) * 4.2f;
-            tRib = Mathf.Sin(t * 1.95f - 0.9f) * 3.8f;
-            tEarL = Mathf.Sin(t * 1.3f) * 2.2f; tEarR = -Mathf.Sin(t * 1.3f + 0.4f) * 2.2f;
-            tAhoge = Mathf.Sin(t * 2.4f) * 4.8f;
+            tLegSy = 0.86f + cb * 0.011f; tLegL = 8f; tLegR = 4f;
+            tTorso = 5f + cs * 2.1f + cb * 0.6f;
+            tArmR = 20f + cb * 1.6f;
+            tWrenchRot = 58f - cb * 1.3f;
+            tArmL = -26f + Mathf.Sin(t * 1.75f) * 5.2f + Mathf.Sin(t * 3.5f) * 1.4f;
+            tHead = 3f + Mathf.Sin(t * 1.62f - 0.52f) * 2.4f - cs * 1.1f; tHeadDy = -cb * 1.6f;
+            tTail = Mathf.Sin(t * 1.55f - 1.05f) * 13f;
+            tHair = Mathf.Sin(t * 1.62f - 0.78f) * 4.5f;
+            tRib = Mathf.Sin(t * 1.85f - 0.96f) * 4.0f;
+            tEarL = Mathf.Sin(t * 1.25f) * 2.5f; tEarR = -Mathf.Sin(t * 1.25f + 0.45f) * 2.5f;
+            tAhoge = Mathf.Sin(t * 2.3f - 0.4f) * 5.0f;
 
             if (st.RestHover == RestHoverMode.Heal)
             {
@@ -471,54 +475,46 @@ public static class EngineerVisualsAnimator
                 }
             }
         }
-        else if (isLowHp)
-        {
-            // Low-HP Exhausted Panting: Wrench leaning down-right, tired hunched posture, 0px ArmL overlap!
-            float p = Mathf.Sin(t * 3.85f);
-            tLegSy = 0.91f + p * 0.018f; tLegL = 4f; tLegR = -3f;
-            tTorso = 8f + p * 2.2f;
-            tArmR = 18f + p * 2.2f;
-            tWrenchRot = 58f - p * 1.8f;
-            tArmL = -24f + p * 2.5f;
-            tHead = 8f + Mathf.Sin(t * 3.85f - 0.5f) * 2.6f; tHeadDy = 4f - p * 2.2f;
-            tTail = -14f + Mathf.Sin(t * 2.2f) * 5.0f;
-            tHair = -4f + Mathf.Sin(t * 3.85f - 0.8f) * 4.0f;
-            tRib = Mathf.Sin(t * 3.85f - 1.0f) * 3.2f;
-            tEarL = -16f + p * 2.8f; tEarR = 16f - p * 2.8f; tAhoge = Mathf.Sin(t * 3.85f) * 5.5f;
-        }
         else if (st.IsRelaxed)
         {
-            // Relaxed Idle (Merchant / Post-Victory): Great-Wrench rests down-right, free left arm clear (0px overlap)!
-            float b = Mathf.Sin(t * 1.70f), s = Mathf.Sin(t * 0.88f);
-            tLegSy = 0.99f + b * 0.012f; tLegL = 2f; tLegR = -2f;
-            tTorso = s * 2.2f;
-            tArmR = 18f + b * 2.0f;
-            tWrenchRot = 58f - b * 1.6f;
-            tArmL = -22f + Mathf.Sin(t * 1.70f + 0.8f) * 5.0f;
-            tHead = -2.5f + Mathf.Sin(t * 1.70f - 0.5f) * 2.4f; tHeadDy = -b * 2.0f;
-            tTail = Mathf.Sin(t * 1.95f) * 15f;
-            tHair = Mathf.Sin(t * 1.85f - 0.7f) * 5.0f;
-            tRib = Mathf.Sin(t * 2.05f - 0.9f) * 4.5f;
-            tEarL = Mathf.Sin(t * 1.4f) * 2.4f; tEarR = -Mathf.Sin(t * 1.4f + 0.5f) * 2.4f;
-            tAhoge = Mathf.Sin(t * 2.5f) * 5.5f;
+            // Relaxed Idle (Merchant / Post-Victory): Organic 2-harmonic breathing + weight shift (0px overlap!)
+            float b = Mathf.Sin(t * 1.65f) + 0.16f * Mathf.Sin(t * 3.30f - 0.55f);
+            float s = Mathf.Sin(t * 0.85f + 0.25f);
+            tRootDx = s * 3.0f;
+            tLegSy = 0.99f + b * 0.012f; tLegL = 2f + s * 1.2f; tLegR = -2f - s * 1.2f;
+            tTorso = s * 2.5f + b * 0.7f;
+            tArmR = 18f + b * 1.8f;
+            tWrenchRot = 58f - b * 1.5f;
+            tArmL = -22f + Mathf.Sin(t * 1.65f + 0.75f) * 5.2f;
+            tHead = -2.2f - s * 1.4f + Mathf.Sin(t * 1.65f - 0.48f) * 2.4f; tHeadDy = -b * 2.0f;
+            tTail = Mathf.Sin(t * 1.88f - 1.1f) * 16f;
+            tHair = Mathf.Sin(t * 1.75f - 0.78f) * 5.2f;
+            tRib = Mathf.Sin(t * 1.98f - 0.95f) * 4.8f;
+            tEarL = Mathf.Sin(t * 1.35f) * 2.6f; tEarR = -Mathf.Sin(t * 1.35f + 0.5f) * 2.6f;
+            tAhoge = Mathf.Sin(t * 2.45f - 0.35f) * 5.8f;
         }
         else
         {
-            // Combat Ready Stance: Two-Handed Analytically Locked Grip on Starlight Great-Wrench (0.0px clipping!)
-            float b = Mathf.Sin(t * 2.55f), s = Mathf.Sin(t * 1.28f + 0.3f);
-            tLegSy = 0.988f + b * 0.016f;
-            tLegL = 1.5f + b * 1.2f;
-            tLegR = -1.5f - b * 1.2f;
-            tTorso = s * 2.4f + b * 0.8f;
-            tArmR = 2f - b * 3.0f;
-            tWrenchRot = 2f + Mathf.Sin(t * 2.55f - 0.35f) * 2.8f;
+            // Combat Ready Stance (godot-2d-character-animator):
+            // 2-harmonic asymmetric breathing + subtle weight-shift sway + phase-lag cascade (0.0px 2H IK clip!)
+            float b = Mathf.Sin(t * 2.35f) + 0.18f * Mathf.Sin(t * 4.70f - 0.60f);
+            float s = Mathf.Sin(t * 1.18f + 0.30f);
+            tRootDx = s * 3.6f;
+            tSquashX = 1.0f - b * 0.010f;
+            tLegSy = 0.986f + b * 0.017f;
+            tLegL = 1.8f + b * 1.3f + s * 1.4f;
+            tLegR = -1.8f - b * 1.3f - s * 1.4f;
+            tTorso = s * 2.6f + Mathf.Sin(t * 2.35f - 0.20f) * 1.1f;
+            tArmR = 2.0f - b * 2.9f + s * 1.1f;
+            tWrenchRot = 2.0f + Mathf.Sin(t * 2.35f - 0.38f) * 3.0f;
             useTwoHandGrip = true;
-            tHead = -s * 1.6f + Mathf.Sin(t * 2.55f - 0.65f) * 2.2f; tHeadDy = -b * 2.4f;
-            tTail = Mathf.Sin(t * 2.35f) * 16f;
-            tHair = Mathf.Sin(t * 2.55f - 0.75f) * 6.2f;
-            tRib = Mathf.Sin(t * 2.75f - 0.95f) * 5.8f;
-            tEarL = Mathf.Sin(t * 1.8f) * 2.6f; tEarR = -Mathf.Sin(t * 1.8f + 0.6f) * 2.6f;
-            tAhoge = Mathf.Sin(t * 3.1f) * 7.0f;
+            tHead = -s * 1.9f + Mathf.Sin(t * 2.35f - 0.48f) * 2.5f; tHeadDy = -b * 2.4f;
+            tHair = Mathf.Sin(t * 2.35f - 0.78f) * 6.5f - s * 2.2f;
+            tRib = Mathf.Sin(t * 2.55f - 0.95f) * 6.0f - s * 1.8f;
+            tTail = Mathf.Sin(t * 2.20f - 1.15f) * 17.5f + s * 3.5f;
+            tEarL = Mathf.Sin(t * 1.75f) * 2.8f + b * 1.2f;
+            tEarR = -Mathf.Sin(t * 1.75f + 0.55f) * 2.8f - b * 1.2f;
+            tAhoge = Mathf.Sin(t * 2.95f - 0.35f) * 7.5f;
         }
 
         // ------------------------------------------------------------
@@ -534,55 +530,77 @@ public static class EngineerVisualsAnimator
             }
             else
             {
-                stiff = 270f; damp = 19.5f;
+                stiff = 295f; damp = 20.5f;
                 switch (st.ActiveAction)
                 {
                     case ActionKind.Attack:
                     {
                         useTwoHandGrip = false;
-                        // Athletic Overhead Rear-Shoulder Coil (Wrench behind Torso!) -> Forward Stepping Smash (0px ArmL clip!)
-                        if (u < 0.28f)
+                        // 4-Phase Game-Feel Choreography: Anticipation Coil (EaseInCubic) -> Explosive Smash (EaseOutQuart)
+                        // -> Weighty Impact Hold/Recoil -> Springy Follow-Through Settle (0px ArmL clip!)
+                        if (u < 0.25f)
                         {
-                            float p = u / 0.28f;
-                            tRootDx = -24f * p; tRootDy = 0f;
-                            tLegSy = Mathf.Lerp(1.0f, 0.92f, p);
-                            tLegL = 10f * p; tLegR = 4f * p;
-                            tTorso = -14f * p; tHead = 10f * p;
-                            tArmR = 32f * p; tWrenchRot = -102f * p;
-                            tArmL = -44f * p;
-                            tTail = -20f * p; tEarL = -10f * p; tEarR = 10f * p;
+                            float e = EaseInCubic(u / 0.25f);
+                            tRootDx = -28f * e; tRootDy = 2f * e;
+                            tSquashX = Mathf.Lerp(1.0f, 1.038f, e);
+                            tLegSy = Mathf.Lerp(1.0f, 0.89f, e);
+                            tLegL = 12f * e; tLegR = 5f * e;
+                            tTorso = -16f * e; tHead = 11f * e;
+                            tArmR = 34f * e; tWrenchRot = -108f * e;
+                            tArmL = -46f * e;
+                            tTail = -24f * e; tEarL = -12f * e; tEarR = 12f * e;
                         }
-                        else if (u < 0.60f)
+                        else if (u < 0.44f)
                         {
-                            if (st.ActionMilestone < 1)
+                            float p = (u - 0.25f) / 0.19f;
+                            if (p >= 0.42f && st.ActionMilestone < 1)
                             {
                                 st.ActionMilestone = 1;
                                 SpawnAttackVfx(st.VfxRoot);
                             }
-                            float p = (u - 0.28f) / 0.32f;
-                            float sn = 1f - (1f - p) * (1f - p);
-                            tRootDx = Mathf.Lerp(-24f, 54f, sn);
-                            tRootDy = -6f * Mathf.Sin(p * Mathf.Pi);
-                            tLegSy = Mathf.Lerp(0.92f, 0.95f, sn);
-                            tLegL = Mathf.Lerp(10f, 18f, sn);
-                            tLegR = Mathf.Lerp(4f, -18f, sn);
-                            tTorso = Mathf.Lerp(-14f, 18f, sn);
-                            tHead = Mathf.Lerp(10f, -12f, sn);
-                            tArmR = Mathf.Lerp(32f, -16f, sn);
-                            tWrenchRot = Mathf.Lerp(-102f, 66f, sn);
-                            tArmL = Mathf.Lerp(-44f, -50f, sn);
-                            tTail = 22f * sn; tEarL = -14f * sn; tEarR = 12f * sn;
+                            float sn = EaseOutQuart(p);
+                            tRootDx = Mathf.Lerp(-28f, 58f, sn);
+                            tRootDy = -9f * Mathf.Sin(p * Mathf.Pi);
+                            tSquashX = Mathf.Lerp(1.038f, 0.968f, sn);
+                            tLegSy = Mathf.Lerp(0.89f, 0.96f, sn);
+                            tLegL = Mathf.Lerp(12f, 20f, sn);
+                            tLegR = Mathf.Lerp(5f, -20f, sn);
+                            tTorso = Mathf.Lerp(-16f, 20f, sn);
+                            tHead = Mathf.Lerp(11f, -13f, sn);
+                            tArmR = Mathf.Lerp(34f, -18f, sn);
+                            tWrenchRot = Mathf.Lerp(-108f, 72f, sn);
+                            tArmL = Mathf.Lerp(-46f, -52f, sn);
+                            tTail = 26f * sn; tEarL = -16f * sn; tEarR = 14f * sn;
+                            stiff = 335f; damp = 20.5f;
+                        }
+                        else if (u < 0.56f)
+                        {
+                            // Local actor impact hold + subtle heavy-wrench recoil (no Engine.time_scale mutation!)
+                            float p = (u - 0.44f) / 0.12f;
+                            float kick = Mathf.Sin(p * Mathf.Pi);
+                            tRootDx = 58f - 4f * kick;
+                            tRootDy = 2f * kick;
+                            tSquashX = 1.0f + 0.032f * kick;
+                            tLegSy = 0.95f - 0.025f * kick;
+                            tLegL = 20f; tLegR = -20f;
+                            tTorso = 20f - 2.5f * kick; tHead = -13f + 2f * kick;
+                            tArmR = -18f + 3f * kick; tWrenchRot = 72f - 8f * kick;
+                            tArmL = -52f;
+                            tTail = 28f; tEarL = -14f; tEarR = 12f;
+                            stiff = 260f; damp = 21f;
                         }
                         else
                         {
-                            float p = (u - 0.60f) / 0.40f;
-                            float e = 1f - p * p;
-                            tRootDx = 54f * e; tRootDy = 0f;
-                            tLegL = 18f * e; tLegR = -18f * e;
-                            tTorso = 18f * e; tHead = -12f * e;
-                            tArmR = -16f * e; tWrenchRot = 66f * e;
-                            tArmL = Mathf.Lerp(SolveArmLGripDeg(2f, 2f), -50f, e);
-                            stiff = 155f; damp = 15.5f;
+                            float p = (u - 0.56f) / 0.44f;
+                            float e = 1f - EaseOutCubic(p);
+                            tRootDx = 56f * e; tRootDy = 0f;
+                            tSquashX = 1.0f;
+                            tLegSy = Mathf.Lerp(0.986f, 0.95f, e);
+                            tLegL = 20f * e; tLegR = -20f * e;
+                            tTorso = 19f * e; tHead = -12f * e;
+                            tArmR = -17f * e; tWrenchRot = 68f * e;
+                            tArmL = Mathf.Lerp(SolveArmLGripDeg(2f, 2f), -52f, e);
+                            stiff = 165f; damp = 15.0f;
                         }
                         break;
                     }
@@ -590,77 +608,154 @@ public static class EngineerVisualsAnimator
                     case ActionKind.PowerUp:
                     {
                         useTwoHandGrip = false;
-                        // Wrench lowers cleanly to right side while Silver Left Gauntlet rises clear in front (0px overlap)!
+                        // 3-Phase Anime Cast: Quick Anticipation Dip -> EaseOutBack Gauntlet Ascent -> Cushioned Landing!
                         bool isPow = st.ActiveAction == ActionKind.PowerUp;
-                        float arc = Mathf.Sin(u * Mathf.Pi);
-                        tRootDy = (isPow ? -26f : -12f) * arc;
-                        tLegSy = 1.0f + (isPow ? 0.03f : 0.01f) * arc;
-                        tLegL = (isPow ? 10f : 6f) * arc;
-                        tLegR = (isPow ? -10f : -6f) * arc;
-                        tTorso = (isPow ? -9f : -6f) * arc;
-                        tHead = (isPow ? -9f : -6f) * arc;
-                        tArmR = 20f * arc;
-                        tWrenchRot = 60f * arc;
-                        tArmL = (isPow ? -56f : -48f) * arc;
-                        tEarL = 11f * arc; tEarR = -11f * arc;
-                        tHair = (isPow ? -18f : -12f) * arc;
-                        tTail = (isPow ? -20f : -14f) * arc;
-                        targetGauntletGlow = arc * (isPow ? 1.0f : 0.88f);
+                        if (u < 0.20f)
+                        {
+                            float e = EaseInQuad(u / 0.20f);
+                            tRootDy = (isPow ? 9f : 6f) * e;
+                            tSquashX = 1.0f + (isPow ? 0.035f : 0.025f) * e;
+                            tLegSy = 1.0f - (isPow ? 0.07f : 0.05f) * e;
+                            tLegL = 6f * e; tLegR = -4f * e;
+                            tTorso = 5f * e; tHead = 4f * e;
+                            tArmR = 12f * e; tWrenchRot = 36f * e;
+                            tArmL = -16f * e;
+                            tEarL = -6f * e; tEarR = 6f * e;
+                            targetGauntletGlow = 0.35f * e;
+                        }
+                        else if (u < 0.62f)
+                        {
+                            float p = (u - 0.20f) / 0.42f;
+                            float pop = Mathf.Clamp(EaseOutBack(Mathf.Min(1f, p * 1.35f), isPow ? 1.55f : 1.25f), 0f, 1.16f);
+                            float hover = Mathf.Sin(p * Mathf.Pi);
+                            tRootDy = (isPow ? -28f : -15f) * pop - 3f * hover;
+                            tSquashX = 1.0f - (isPow ? 0.032f : 0.022f) * Mathf.Min(1f, pop);
+                            tLegSy = 1.0f + (isPow ? 0.038f : 0.018f) * Mathf.Min(1f, pop);
+                            tLegL = (isPow ? 12f : 7f) * pop;
+                            tLegR = (isPow ? -12f : -7f) * pop;
+                            tTorso = (isPow ? -10f : -7f) * pop;
+                            tHead = (isPow ? -10f : -7f) * pop;
+                            tArmR = 20f * Mathf.Min(1f, pop);
+                            tWrenchRot = 60f * Mathf.Min(1f, pop);
+                            tArmL = (isPow ? -60f : -50f) * pop;
+                            tEarL = 13f * pop; tEarR = -13f * pop;
+                            tHair = (isPow ? -20f : -13f) * pop;
+                            tTail = (isPow ? -22f : -15f) * pop;
+                            targetGauntletGlow = Mathf.Min(1f, pop) * (isPow ? 1.0f : 0.90f);
+                        }
+                        else
+                        {
+                            float p = (u - 0.62f) / 0.38f;
+                            float rem = 1f - EaseInOutSine(p);
+                            float landCushion = Mathf.Sin(p * Mathf.Pi);
+                            tRootDy = (isPow ? -26f : -14f) * rem + 4f * landCushion;
+                            tSquashX = 1.0f + 0.022f * landCushion;
+                            tLegSy = 1.0f - 0.035f * landCushion;
+                            tLegL = (isPow ? 11f : 7f) * rem;
+                            tLegR = (isPow ? -11f : -7f) * rem;
+                            tTorso = (isPow ? -9f : -6f) * rem;
+                            tHead = (isPow ? -9f : -6f) * rem;
+                            tArmR = 20f * rem; tWrenchRot = 60f * rem;
+                            tArmL = (isPow ? -56f : -48f) * rem;
+                            tEarL = 11f * rem; tEarR = -11f * rem;
+                            targetGauntletGlow = rem * (isPow ? 0.9f : 0.75f);
+                            stiff = 180f; damp = 16.5f;
+                        }
                         break;
                     }
                     case ActionKind.Block:
                     {
-                        // True Two-Handed Locked Defensive Brace (2-layer ArmLUpper/Forearm = 0.0px clipping!)
-                        float arc = Mathf.Sin(u * Mathf.Pi);
-                        tRootDx = -6f * arc;
-                        tLegSy = 1.0f - 0.07f * arc;
-                        tLegL = 8f * arc; tLegR = -10f * arc;
-                        tTorso = -5f * arc; tHead = 4f * arc;
-                        tArmR = -8f * arc; tWrenchRot = -4f * arc;
+                        // Snappy 3-Phase Two-Handed Guard Brace (EaseOutQuart Snap -> Firm Hold -> Release, 0.0px clip!)
+                        float brace;
+                        if (u < 0.24f) brace = EaseOutQuart(u / 0.24f);
+                        else if (u < 0.62f) brace = 1.0f + 0.04f * Mathf.Sin(((u - 0.24f) / 0.38f) * Mathf.Pi);
+                        else brace = 1f - EaseOutCubic((u - 0.62f) / 0.38f);
+                        tRootDx = -10f * brace;
+                        tSquashX = 1.0f + 0.034f * brace;
+                        tLegSy = 1.0f - 0.085f * brace;
+                        tLegL = 10f * brace; tLegR = -12f * brace;
+                        tTorso = -6.5f * brace; tHead = 5f * brace;
+                        tArmR = -9.5f * brace; tWrenchRot = -5f * brace;
+                        tEarL = -8f * brace; tEarR = 8f * brace;
                         useTwoHandGrip = true;
-                        targetGauntletGlow = arc * 0.90f;
+                        targetGauntletGlow = brace * 0.92f;
+                        stiff = u < 0.24f ? 340f : 220f; damp = 21f;
                         break;
                     }
                     case ActionKind.Hit:
                     {
                         useTwoHandGrip = false;
-                        if (u < 0.34f)
+                        // Instant Frame-1 Knockback + Subtle Trauma Tremor -> Weighted Stagger Recovery!
+                        if (u < 0.18f)
                         {
-                            float p = u / 0.34f;
-                            tRootDx = -24f * p;
-                            tLegSy = Mathf.Lerp(1.0f, 0.92f, p);
-                            tLegL = 12f * p; tLegR = -12f * p;
-                            tTorso = -12f * p; tHead = -10f * p;
-                            tArmR = 20f * p; tWrenchRot = 58f * p;
-                            tArmL = -40f * p;
-                            tEarL = -24f * p; tEarR = 24f * p; tTail = 20f * p;
+                            float sn = EaseOutCubic(u / 0.18f);
+                            float tremor = Mathf.Sin(u * 95f) * (1f - sn) * 3.5f;
+                            tRootDx = -30f * sn + tremor;
+                            tSquashX = 1.0f + 0.038f * sn;
+                            tLegSy = Mathf.Lerp(1.0f, 0.90f, sn);
+                            tLegL = 14f * sn; tLegR = -14f * sn;
+                            tTorso = -15f * sn; tHead = -12f * sn;
+                            tArmR = 22f * sn; tWrenchRot = 60f * sn;
+                            tArmL = -44f * sn;
+                            tEarL = -26f * sn; tEarR = 26f * sn; tTail = 24f * sn;
+                            stiff = 360f; damp = 20f;
                         }
                         else
                         {
-                            float p = (u - 0.34f) / 0.66f;
-                            float dec = Mathf.Exp(-p * 3.5f) * Mathf.Cos(p * Mathf.Pi * 1.5f);
-                            tRootDx = -20f * dec; tTorso = -10f * dec; tHead = -8f * dec;
-                            tArmR = 20f * (1f - p); tWrenchRot = 58f * (1f - p);
-                            tArmL = -36f * dec;
+                            float p = (u - 0.18f) / 0.82f;
+                            float dec = Mathf.Exp(-p * 3.4f) * Mathf.Cos(p * Mathf.Pi * 1.4f);
+                            float rem = 1f - EaseOutCubic(p);
+                            tRootDx = -26f * dec;
+                            tSquashX = 1.0f + 0.025f * Math.Max(0f, dec);
+                            tLegSy = 1.0f - 0.08f * rem;
+                            tLegL = 12f * rem; tLegR = -12f * rem;
+                            tTorso = -13f * dec; tHead = -10f * dec;
+                            tArmR = 20f * rem; tWrenchRot = 58f * rem;
+                            tArmL = -38f * rem;
+                            tEarL = -22f * rem; tEarR = 22f * rem;
+                            stiff = 175f; damp = 15.5f;
                         }
                         break;
                     }
                     case ActionKind.Victory:
                     {
                         useTwoHandGrip = false;
-                        // Natural playful hop (slight back-foot lift, lowered wrench, silver gauntlet cheer, 0px clip!)
-                        float hw = Mathf.Abs(Mathf.Sin(u * Mathf.Pi * 2f));
-                        tRootDy = -34f * hw;
-                        tLegSy = 0.99f + 0.03f * hw;
-                        tLegL = 18f * hw;
-                        tLegR = -5f * hw;
-                        tTorso = Mathf.Sin(u * Mathf.Pi * 4f) * 4.5f;
-                        tHead = -8f * hw;
-                        tArmR = 20f; tWrenchRot = 60f;
-                        tArmL = -50f * hw;
-                        tEarL = 12f * hw; tEarR = -12f * hw;
-                        tTail = Mathf.Sin(u * Mathf.Pi * 6f) * 24f;
-                        targetGauntletGlow = hw * 0.65f;
+                        // Anticipation Crouch -> Double Parabolic Cheer Hop (Real Gravity Arc) + Soft Landing Cushion!
+                        if (u < 0.14f)
+                        {
+                            float e = EaseInQuad(u / 0.14f);
+                            tRootDy = 8f * e; tSquashX = 1.0f + 0.036f * e; tLegSy = 1.0f - 0.07f * e;
+                            tLegL = 6f * e; tLegR = -4f * e;
+                            tTorso = 4f * e; tHead = 4f * e;
+                            tArmR = 18f; tWrenchRot = 58f; tArmL = -16f * e;
+                        }
+                        else if (u < 0.88f)
+                        {
+                            float hu = ((u - 0.14f) / 0.74f) * 2.0f;
+                            float f = hu - Mathf.Floor(hu);
+                            // True parabolic hang-time: EaseOutQuad ascending, EaseInQuad descending!
+                            float air = f < 0.5f ? EaseOutQuad(f * 2f) : (1f - EaseInQuad((f - 0.5f) * 2f));
+                            float squash = (f < 0.12f || f > 0.88f) ? 1f : 0f;
+                            tRootDy = -38f * air + 4f * squash;
+                            tSquashX = 1.0f - 0.034f * air + 0.032f * squash;
+                            tLegSy = 0.98f + 0.04f * air - 0.05f * squash;
+                            tLegL = 20f * air; tLegR = -6f * air;
+                            tTorso = Mathf.Sin(hu * Mathf.Pi * 2f) * 5.2f;
+                            tHead = -9f * air;
+                            tArmR = 20f; tWrenchRot = 60f;
+                            tArmL = -54f * air - 20f * (1f - air);
+                            tEarL = 14f * air; tEarR = -14f * air;
+                            tTail = Mathf.Sin(u * Mathf.Pi * 6.5f) * 26f;
+                            targetGauntletGlow = air * 0.72f;
+                        }
+                        else
+                        {
+                            float p = (u - 0.88f) / 0.12f;
+                            float land = Mathf.Sin(p * Mathf.Pi);
+                            tRootDy = 5f * land; tSquashX = 1.0f + 0.030f * land; tLegSy = 1.0f - 0.045f * land;
+                            tArmR = 20f; tWrenchRot = 60f; tArmL = -24f;
+                            tTail = Mathf.Sin(u * Mathf.Pi * 5f) * 16f * (1f - p);
+                        }
                         break;
                     }
                     case ActionKind.Death:
@@ -925,15 +1020,16 @@ public static class EngineerVisualsAnimator
         float rdx = st.RootDx.Step(tRootDx, stiff, damp, dt);
         float rdy = st.RootDy.Step(tRootDy, stiff, damp, dt);
         float bodyRot = st.BodyRot.Step(tBodyRot, stiff * 0.9f, damp, dt);
+        float sqx = Mathf.Clamp(st.SquashX.Step(tSquashX, stiff * 0.95f, damp, dt), 0.955f, 1.045f);
         float lsy = Mathf.Clamp(st.LegScaleY.Step(tLegSy, stiff, damp, dt), 0.74f, 1.08f);
         float legL = st.LegLRot.Step(tLegL, stiff * 0.9f, damp, dt);
         float legR = st.LegRRot.Step(tLegR, stiff * 0.9f, damp, dt);
         float trot = st.TorsoRot.Step(tTorso, stiff, damp, dt);
-        float armR = st.ArmRRot.Step(tArmR, stiff * 1.05f, damp, dt);
-        float wrot = st.WrenchRot.Step(tWrenchRot, stiff * 1.1f, damp * 0.95f, dt);
+        float armR = st.ArmRRot.Step(tArmR, stiff * 1.08f, damp, dt);
+        float wrot = st.WrenchRot.Step(tWrenchRot, stiff * 1.12f, damp * 0.94f, dt);
         float armL = useTwoHandGrip
             ? SolveArmLGripDeg(armR, wrot)
-            : Mathf.Clamp(st.ArmLRot.Step(tArmL, stiff * 1.05f, damp, dt), -72f, 24f);
+            : Mathf.Clamp(st.ArmLRot.Step(tArmL, stiff * 1.08f, damp, dt), -72f, 24f);
         if (useTwoHandGrip) st.ArmLRot.Reset(armL);
         float dropBlend = Mathf.Clamp(st.WrenchDropBlend.Step(tWrenchDrop, 110f, 16f, dt), 0f, 1f);
 
@@ -942,25 +1038,25 @@ public static class EngineerVisualsAnimator
         float rootVelY = (rdy - st.PrevRootDy) / dt;
         st.PrevTorsoRot = trot; st.PrevRootDx = rdx; st.PrevRootDy = rdy;
 
-        float hairInertia = Mathf.Clamp(-torsoVel * 0.085f - rootVelX * 0.032f, -22f, 22f);
-        float tailInertia = Mathf.Clamp(torsoVel * 0.09f - rootVelX * 0.035f, -24f, 24f);
-        float headInertia = Mathf.Clamp(-torsoVel * 0.035f, -10f, 10f);
-        float ahogeInertia = Mathf.Clamp(-torsoVel * 0.11f - rootVelY * 0.045f, -22f, 22f);
+        float hairInertia = Mathf.Clamp(-torsoVel * 0.095f - rootVelX * 0.038f, -24f, 24f);
+        float tailInertia = Mathf.Clamp(torsoVel * 0.10f - rootVelX * 0.040f, -26f, 26f);
+        float headInertia = Mathf.Clamp(-torsoVel * 0.040f, -11f, 11f);
+        float ahogeInertia = Mathf.Clamp(-torsoVel * 0.125f - rootVelY * 0.050f, -24f, 24f);
 
         float hrot = st.HeadRot.Step(tHead + headInertia, stiff * 0.85f, damp * 0.90f, dt);
         float hdy = st.HeadDy.Step(tHeadDy, stiff * 0.85f, damp * 0.90f, dt);
-        float tail = st.TailRot.Step(tTail + tailInertia, 85f, 10f, dt);
-        float hair = st.HairRot.Step(tHair + hairInertia, 78f, 9.5f, dt);
-        float rib = st.RibbonRot.Step(tRib + hairInertia * 0.8f, 82f, 9.5f, dt);
-        float el = st.EarLRot.Step(tEarL + ahogeInertia * 0.35f, 155f, 13f, dt);
-        float er = st.EarRRot.Step(tEarR - ahogeInertia * 0.35f, 155f, 13f, dt);
-        float ah = st.AhogeRot.Step(tAhoge + ahogeInertia, 120f, 8.5f, dt);
+        float tail = st.TailRot.Step(tTail + tailInertia, 85f, 9.6f, dt);
+        float hair = st.HairRot.Step(tHair + hairInertia, 78f, 9.2f, dt);
+        float rib = st.RibbonRot.Step(tRib + hairInertia * 0.82f, 82f, 9.2f, dt);
+        float el = st.EarLRot.Step(tEarL + ahogeInertia * 0.38f, 160f, 13f, dt);
+        float er = st.EarRRot.Step(tEarR - ahogeInertia * 0.38f, 160f, 13f, dt);
+        float ah = st.AhogeRot.Step(tAhoge + ahogeInertia, 125f, 8.2f, dt);
 
         // ------------------------------------------------------------
         // 5. APPLY CRISP 15-PART HIERARCHICAL BONE TRANSFORMS (ALL z_index = 0!)
         // ------------------------------------------------------------
         st.RigRoot.Position = st.BasePos + new Vector2(rdx * st.FacingSign, rdy);
-        st.RigRoot.Scale = new Vector2(st.BaseScale.X * st.FacingSign, st.BaseScale.Y);
+        st.RigRoot.Scale = new Vector2(st.BaseScale.X * sqx * st.FacingSign, st.BaseScale.Y);
 
         if (st.Hip != null)
         {
@@ -1102,9 +1198,10 @@ public static class EngineerVisualsAnimator
         }
         else
         {
-            // Persistent context baseline expression: Low-HP -> Tired panting; Campfire -> Cozy warm smile!
-            ExprKind baseExpr = isLowHp ? ExprKind.Tired
-                : (st.Context == RigContext.RestSite && st.RestHover != RestHoverMode.Smith ? ExprKind.Cozy : ExprKind.None);
+            // Persistent context baseline expression: Campfire -> Cozy warm smile; Combat -> crisp default!
+            ExprKind baseExpr = (st.Context == RigContext.RestSite && st.RestHover != RestHoverMode.Smith)
+                ? ExprKind.Cozy
+                : ExprKind.None;
 
             if (st.BlinkPhase >= 0f)
             {
@@ -1298,9 +1395,9 @@ public static class EngineerVisualsAnimator
             case "Attack":
                 if (st.IsDead) return;
                 st.IsRelaxed = false;
-                SetForcedExpr(st, ExprKind.Focus, 0.44f);
+                SetForcedExpr(st, ExprKind.Focus, 0.46f);
                 TriggerFlash(st, new Color(1.0f, 0.88f, 0.58f, 1f), 0.22f);
-                StartAction(st, ActionKind.Attack, 0.54f);
+                StartAction(st, ActionKind.Attack, 0.56f);
                 break;
 
             case "Cast":
@@ -1308,33 +1405,33 @@ public static class EngineerVisualsAnimator
                 st.IsRelaxed = false;
                 TriggerFlash(st, new Color(0.98f, 0.72f, 1.0f, 1f), 0.28f);
                 SpawnCastVfx(st.VfxRoot, isPowerUp: false);
-                StartAction(st, ActionKind.Cast, 0.48f);
+                StartAction(st, ActionKind.Cast, 0.50f);
                 break;
 
             case "PowerUp":
                 if (st.IsDead) return;
                 st.IsRelaxed = false;
-                SetForcedExpr(st, ExprKind.Happy, 0.48f);
+                SetForcedExpr(st, ExprKind.Happy, 0.54f);
                 TriggerFlash(st, new Color(1.0f, 0.88f, 0.56f, 1f), 0.42f);
                 SpawnCastVfx(st.VfxRoot, isPowerUp: true);
-                StartAction(st, ActionKind.PowerUp, 0.56f);
+                StartAction(st, ActionKind.PowerUp, 0.62f);
                 break;
 
             case "Hit":
                 if (st.IsDead) return;
-                SetForcedExpr(st, ExprKind.Wince, 0.36f);
+                SetForcedExpr(st, ExprKind.Wince, 0.38f);
                 TriggerFlash(st, new Color(1.0f, 0.48f, 0.62f, 1f), 0.22f);
                 SpawnHitSparks(st.VfxRoot);
-                StartAction(st, ActionKind.Hit, 0.42f);
+                StartAction(st, ActionKind.Hit, 0.44f);
                 break;
 
             case "Block":
                 if (st.IsDead) return;
                 if (st.Elapsed - st.LastBlockVfxTime < 0.26f) return;
                 st.LastBlockVfxTime = st.Elapsed;
-                SetForcedExpr(st, ExprKind.Focus, 0.34f);
+                SetForcedExpr(st, ExprKind.Focus, 0.36f);
                 TriggerFlash(st, new Color(0.92f, 0.68f, 1.0f, 1f), 0.18f);
-                if (st.ActiveAction == ActionKind.None) StartAction(st, ActionKind.Block, 0.34f);
+                if (st.ActiveAction == ActionKind.None) StartAction(st, ActionKind.Block, 0.38f);
                 SpawnBlockAegisVfx(st.VfxRoot);
                 break;
 
@@ -1363,10 +1460,10 @@ public static class EngineerVisualsAnimator
             case "Victory":
                 if (st.IsDead) return;
                 st.IsRelaxed = true;
-                SetForcedExpr(st, ExprKind.Happy, 1.40f);
+                SetForcedExpr(st, ExprKind.Happy, 1.45f);
                 TriggerFlash(st, new Color(1.0f, 0.90f, 0.62f, 1f), 0.45f);
                 SpawnStarBurst(st.VfxRoot, new Vector2(0f, -24f), 26, 210f, new Color(1.0f, 0.86f, 0.56f, 1f));
-                StartAction(st, ActionKind.Victory, 0.82f);
+                StartAction(st, ActionKind.Victory, 0.88f);
                 break;
 
             case "Relaxed":
