@@ -33,9 +33,9 @@ repeatable pipeline for Japanese 2D cel-shaded game card illustrations.
    - `[ACTION & DOMINANT SILHOUETTE]` (0.1s card-read centerpiece + character physically interacting with it)
    - `[UNIFIED SCENE LIGHTING & FOREGROUND OVERLAP]` (single directional key light + rim bounce + sparks/smoke passing across character)
    - `[PALETTE LOCK + MANDATORY EVERYTHING CLAMP]`
-5. Respect aspect ratio strictly:
-   - Standard card portraits: `500×380` (landscape `~4:3`, safe to batch in `2×2` quad sheets with clean gutter borders).
-   - Ancient full-art cards (`titan_rivet`, `perpetual_engine`): **`606×852` (vertical portrait)** — NEVER squeeze into a landscape `2×2` quad; always generate as a dedicated vertical full-art image with a calmer deep amethyst-plum shadow zone across the lower third for card text readability.
+5. Respect native vanilla StS2 HD aspect ratio & sharpness strictly:
+   - Standard card portraits: **`1000×760` (true vanilla StS2 HD, landscape `~4:3`)** — downscale from 2K+ raw masters with `ImageOps.fit(..., LANCZOS)` followed by subtle anime-lineart unsharp (`UnsharpMask(radius=0.8, percent=45, threshold=3)`). Never downscale to `500×380` when a 2K master is available!
+   - Ancient full-art cards (`titan_rivet`, `perpetual_engine`): **`606×852` (vertical portrait, vanilla StS2 full-art size)** — NEVER squeeze into a landscape `2×2` quad; always generate as a dedicated vertical full-art image with a calmer deep amethyst-plum shadow zone across the lower third for card text readability.
 
 ## Post-Generation 3-Distance Visual QA Gate
 
