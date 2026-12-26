@@ -21,6 +21,7 @@ using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Serialization;
+using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.RestSite;
@@ -47,6 +48,7 @@ namespace TheEngineer.Core;
 internal static class EngineerTextureCache
 {
     private static readonly Dictionary<string, Texture2D?> Cache = new();
+    private static readonly Dictionary<string, Texture2D?> MippedCardCache = new();
 
     public static Texture2D? Load(string path)
     {
@@ -76,6 +78,60 @@ internal static class EngineerTextureCache
         }
         Cache[path] = tex;
         return tex;
+    }
+
+    /// <summary>
+    /// Returns a GPU-mipmapped copy of a high-res card portrait (1000x760 / 606x852) so Godot's
+    /// 250x190 card Portrait slot renders with razor-sharp trilinear+anisotropic filtering instead
+    /// of aliasing/blurring from a 4x-6x un-mipmapped bilinear downscale!
+    /// </summary>
+    public static Texture2D? LoadCardPortraitMipmapped(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+        if (MippedCardCache.TryGetValue(path, out var existing))
+        {
+            if (existing == null || GodotObject.IsInstanceValid(existing))
+            {
+                return existing;
+            }
+            MippedCardCache.Remove(path);
+        }
+        Texture2D? raw = Load(path);
+        if (raw == null)
+        {
+            MippedCardCache[path] = null;
+            return null;
+        }
+        Texture2D result = raw;
+        try
+        {
+            Image? img = raw.GetImage();
+            if (img != null)
+            {
+                if (img.IsCompressed())
+                {
+                    img.Decompress();
+                }
+                if (img.GenerateMipmaps() == Error.Ok)
+                {
+                    ImageTexture mipped = ImageTexture.CreateFromImage(img);
+                    if (GodotObject.IsInstanceValid(mipped))
+                    {
+                        result = mipped;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Mipmap generation skipped for {path}: {ex.Message}");
+            result = raw;
+        }
+        MippedCardCache[path] = result;
+        return result;
     }
 }
 
@@ -246,7 +302,7 @@ internal static class EngineerEnergyIconPathPatch
     }
 }
 
-// 8. Card Portrait patches for Engineer cards & Cog
+// 8. Card Portrait patches for Engineer cards & Cog (mipmapped Portrait + full HD BigPortrait!)
 [HarmonyPatch(typeof(CardModel), "get_Portrait")]
 internal static class EngineerCardPortraitPatch
 {
@@ -256,13 +312,47 @@ internal static class EngineerCardPortraitPatch
         {
             return true;
         }
-        Texture2D? tex = EngineerTextureCache.Load(engCard.CustomPortraitPath);
+        Texture2D? tex = EngineerTextureCache.LoadCardPortraitMipmapped(engCard.CustomPortraitPath);
         if (tex != null)
         {
             __result = tex;
             return false;
         }
         return true;
+    }
+}
+
+[HarmonyPatch(typeof(NCard), "UpdatePortrait")]
+internal static class EngineerCardPortraitFilterPatch
+{
+    private static readonly AccessTools.FieldRef<NCard, TextureRect?> PortraitRef =
+        AccessTools.FieldRefAccess<NCard, TextureRect?>("_portrait");
+    private static readonly AccessTools.FieldRef<NCard, TextureRect?> AncientPortraitRef =
+        AccessTools.FieldRefAccess<NCard, TextureRect?>("_ancientPortrait");
+
+    private static void Postfix(NCard __instance)
+    {
+        try
+        {
+            if (__instance?.Model is not EngineerCardModel)
+            {
+                return;
+            }
+            TextureRect? p = PortraitRef(__instance);
+            if (p != null && GodotObject.IsInstanceValid(p))
+            {
+                p.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+            }
+            TextureRect? ap = AncientPortraitRef(__instance);
+            if (ap != null && GodotObject.IsInstanceValid(ap))
+            {
+                ap.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Failed to apply mipmap filter on NCard portrait: {ex.Message}");
+        }
     }
 }
 

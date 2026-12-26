@@ -33,9 +33,11 @@ repeatable pipeline for Japanese 2D cel-shaded game card illustrations.
    - `[ACTION & DOMINANT SILHOUETTE]` (0.1s card-read centerpiece + character physically interacting with it)
    - `[UNIFIED SCENE LIGHTING & FOREGROUND OVERLAP]` (single directional key light + rim bounce + sparks/smoke passing across character)
    - `[PALETTE LOCK + MANDATORY EVERYTHING CLAMP]`
-5. Respect native vanilla StS2 HD aspect ratio & sharpness strictly:
-   - Standard card portraits: **`1000×760` (true vanilla StS2 HD, landscape `~4:3`)** — downscale from 2K+ raw masters with `ImageOps.fit(..., LANCZOS)` followed by subtle anime-lineart unsharp (`UnsharpMask(radius=0.8, percent=45, threshold=3)`). Never downscale to `500×380` when a 2K master is available!
+5. Respect native vanilla StS2 HD aspect ratio, anti-bloom clarity & GPU mipmap rules strictly:
+   - **Anti-Bloom / Bold-Ink Prompting (especially for Wixel / high-detail models)**: Never let models wash the canvas in milky white-pink bloom haze, overblown glare (`bright > 220` must stay `<= 15%`), or microscopic sparkle confetti that turns into mush at `250×190` card size. Explicitly demand **bold dark amethyst-plum ink outlines (`#221430`)**, **calm deep-plum background value anchor (`p05 ≈ 24..38`, `p50 ≈ 95..125`)**, and **clean uncluttered silhouettes** matching `titan_rivet.png` & `wrench_toss.png`.
+   - Standard card portraits: **`1000×760` (true vanilla StS2 HD, landscape `~4:3`)** — when exporting from 2K Wixel masters, run balanced shadow-anchor dehaze + dark-side-only plum ink reinforcement (NO noisy bright-halo sharpening) before `ImageOps.fit(..., LANCZOS)`.
    - Ancient full-art cards (`titan_rivet`, `perpetual_engine`): **`606×852` (vertical portrait, vanilla StS2 full-art size)** — NEVER squeeze into a landscape `2×2` quad; always generate as a dedicated vertical full-art image with a calmer deep amethyst-plum shadow zone across the lower third for card text readability.
+   - **Engine Downscale Rule (Godot 4 `250×190` Card Slot)**: Because StS2's `card.tscn` `Portrait` `TextureRect` is `250×190` (`~165×125` in hand) and defaults to un-mipmapped `Linear` filtering, `1000×760` textures MUST be served with GPU mipmaps (`Image.GenerateMipmaps()`) + `LinearWithMipmapsAnisotropic` on `NCard._portrait` / `_ancientPortrait` (wired in `EngineerPatches.cs`), while `BigPortrait` serves the crisp full `1000×760` texture for fullscreen inspection.
 
 ## Post-Generation 3-Distance Visual QA Gate
 
