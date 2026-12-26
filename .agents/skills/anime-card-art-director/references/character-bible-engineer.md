@@ -39,7 +39,10 @@
 
 - Resolution: `606×852` exact vertical portrait (NEVER squeezed into a landscape `2×2` grid).
 - Composition rule: Main silhouette and character action live in the **upper 70%**; lower 25–30% transitions into a calmer deep amethyst-plum atmospheric shadow vignette so in-game Ancient card text stays razor-sharp.
-- **`perpetual_engine` (`永动机`) Redesign Spec**:
+- **`perpetual_engine` (`永动机`) Redesign Spec (`606×852` Ancient)**:
   - Replace static camera-facing floating smile + small `∞` loop (collides visually with `clockwork_form`).
   - Centerpiece: Towering golden-brass & starlight-amethyst **Perpetual Motion Orrery / Self-Sustaining Mobius Flywheel Engine** filling the vertical spine, with continuous glowing champagne-gold and sakura-pink energy streams looping effortlessly through nested gears.
   - Character integration: Perched dynamically in a **3/4 side-action pose** on an upper curved brass catwalk/gantry, leaning forward with intense focused eyes locked onto the core (NOT looking at camera), fine-tuning the master escapement with her silver mechanical left gauntlet and Starlight Great-Wrench in her right hand; glowing energy ribbons and starlight sparks pass across her foreground silhouette.
+- **`clockwork_form` (`发条形态`) Redesign Spec (`500×380` Rare Form Power)**:
+  - Discard the symmetrical front-facing floating angel pose so it NEVER collides with `perpetual_engine` and delivers true Slay-the-Spire "Form" transformation impact.
+  - Dynamic **low-angle 3/4 ascending anime sakuga transformation pose**: hair and purple coat billowing sharply upward, heterochromia eyes blazing sakura-pink and honey-gold as towering articulated golden-brass clockwork wings and interlocking celestial escapement halos **snap open mid-awakening**, with uncoiling watch mainsprings and glowing golden/sakura gear arcs sweeping right across her foreground silhouette.
