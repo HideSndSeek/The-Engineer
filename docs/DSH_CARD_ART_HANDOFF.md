@@ -36,7 +36,7 @@
 4. **后处理压底精修脚本（如生图模型偏花哨时可选用）**：`.agents/skills/anime-card-art-director/scripts/wixel_calm_retouch.py`
 
 ### 必看黄金参考图（Golden Style Anchors — 直接在仓库里读图对齐画风！）
-- **主角立绘母版**：`godot_project/images/ui/character_select/engineer_select_bg.png`
+- **主角立绘母版**：`godot_project/images/characters/engineer/engineer_select_bg.png`
 - **最高评价定稿标杆（最接近理想手感和清晰度）**：
   - `godot_project/images/packed/card_portraits/engineer/titan_rivet.png`（全画幅先古金卡标杆，动作、描边、构图极佳）
   - `godot_project/images/packed/card_portraits/engineer/wrench_toss.png`（标准卡人物表情、线稿粗细、明暗层次标杆）
