@@ -45,7 +45,7 @@ Empirical analysis of all 5 vanilla StS2 classes (Ironclad, Silent, Defect, Necr
 
 1. Load the character & palette contract from [references/character-bible-engineer.md](./references/character-bible-engineer.md).
 2. Select the matching style block and forbidden-word filter from [references/style-clamps.md](./references/style-clamps.md).
-3. Attach at least 1–2 **Golden Style Anchor** images (`titan_rivet.png`, `strike_engineer.png`, `defend_engineer.png`, `quality_control.png`) alongside the character reference (`engineer_select_bg.png`). Never chain-edit off a drifted derivative; always anchor back to approved golden references.
+3. Attach ONLY the neutral character turnaround (`godot_project/images/characters/engineer/engineer_select_bg.png`) plus at most 1 non-colliding palette/lineweight anchor (`rivet.png` or `quality_control.png`) — **NEVER attach a dynamic attack/action card (like `strike_engineer.png`) when drawing another attack card**, or the model will clone the exact same body silhouette! Never chain-edit off a drifted derivative.
 4. Assemble the prompt in fixed order:
    - `[STYLE BLOCK]` (verbatim from `style-clamps.md`)
    - `[CHARACTER IDENTITY ANCHORS]` (exact invariant phrasing from `character-bible-engineer.md`, zero synonyms!)
