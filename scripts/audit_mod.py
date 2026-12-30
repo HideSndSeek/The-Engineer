@@ -79,7 +79,11 @@ for lang in ("eng", "zhs"):
             if f"{ent}.{suf}" not in p_loc:
                 errors.append(f"[{lang}] Missing potion {suf}: {ent}")
         if lang == "eng":
-            for p in (f"images/potions/{ent.lower()}.png", f"images/potions/outline/{ent.lower()}.png"):
+            for p in (
+                f"images/potions/{ent.lower()}.png",
+                f"images/potions/outline/{ent.lower()}.png",
+                f"images/potions/large/{ent.lower()}.png",
+            ):
                 if not os.path.exists(os.path.join(GPROJ, p)):
                     errors.append(f"Missing potion PNG: {p}")
 

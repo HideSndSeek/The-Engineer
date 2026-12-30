@@ -24,6 +24,7 @@ using MegaCrit.Sts2.Core.Multiplayer.Serialization;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Nodes.RestSite;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
@@ -81,11 +82,11 @@ internal static class EngineerTextureCache
     }
 
     /// <summary>
-    /// Returns a GPU-mipmapped copy of a high-res card portrait (1000x760 / 606x852) so Godot's
-    /// 250x190 card Portrait slot renders with razor-sharp trilinear+anisotropic filtering instead
-    /// of aliasing/blurring from a 4x-6x un-mipmapped bilinear downscale!
+    /// Returns a GPU-mipmapped copy of a high-res texture (card portraits 1000x760/606x852,
+    /// HD potions 160x160) so Godot's downscaled UI slots render with razor-sharp
+    /// trilinear+anisotropic filtering instead of un-mipmapped bilinear aliasing!
     /// </summary>
-    public static Texture2D? LoadCardPortraitMipmapped(string path)
+    public static Texture2D? LoadMipmapped(string path)
     {
         if (string.IsNullOrEmpty(path))
         {
@@ -133,6 +134,8 @@ internal static class EngineerTextureCache
         MippedCardCache[path] = result;
         return result;
     }
+
+    public static Texture2D? LoadCardPortraitMipmapped(string path) => LoadMipmapped(path);
 }
 
 // 1. Inject all Engineer models into ModelDb on startup
@@ -479,7 +482,85 @@ internal static class EngineerRelicOutlinePatch
     }
 }
 
-// 10. Potion Image & Outline patches
+// 10. Potion Image, Path, Outline & Mipmap Filter patches (covers Belt, Shop, Reward, Potion Lab, Run History, Throw VFX, and LargeImage!)
+[HarmonyPatch(typeof(PotionModel), "get_PackedImagePath")]
+internal static class EngineerPotionPackedImagePathPatch
+{
+    private static bool Prefix(PotionModel __instance, ref string __result)
+    {
+        if (__instance is EngineerPotionModel engPot && ResourceLoader.Exists(engPot.CustomImagePath))
+        {
+            __result = engPot.CustomImagePath;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PotionModel), "get_PackedOutlinePath")]
+internal static class EngineerPotionPackedOutlinePathPatch
+{
+    private static bool Prefix(PotionModel __instance, ref string __result)
+    {
+        if (__instance is EngineerPotionModel engPot && ResourceLoader.Exists(engPot.CustomOutlinePath))
+        {
+            __result = engPot.CustomOutlinePath;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PotionModel), "get_ImagePath")]
+internal static class EngineerPotionImagePathPatch
+{
+    private static bool Prefix(PotionModel __instance, ref string __result)
+    {
+        if (__instance is EngineerPotionModel engPot && ResourceLoader.Exists(engPot.CustomImagePath))
+        {
+            __result = engPot.CustomImagePath;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PotionModel), "get_LargeImagePath")]
+internal static class EngineerPotionLargeImagePathPatch
+{
+    private static bool Prefix(PotionModel __instance, ref string __result)
+    {
+        if (__instance is EngineerPotionModel engPot)
+        {
+            if (ResourceLoader.Exists(engPot.CustomLargeImagePath))
+            {
+                __result = engPot.CustomLargeImagePath;
+                return false;
+            }
+            if (ResourceLoader.Exists(engPot.CustomImagePath))
+            {
+                __result = engPot.CustomImagePath;
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PotionModel), "get_OutlinePath")]
+internal static class EngineerPotionOutlinePathPatch
+{
+    private static bool Prefix(PotionModel __instance, ref string? __result)
+    {
+        if (__instance is EngineerPotionModel engPot)
+        {
+            __result = ResourceLoader.Exists(engPot.CustomOutlinePath) ? engPot.CustomOutlinePath : null;
+            return false;
+        }
+        return true;
+    }
+}
+
 [HarmonyPatch(typeof(PotionModel), "get_Image")]
 internal static class EngineerPotionImagePatch
 {
@@ -489,7 +570,7 @@ internal static class EngineerPotionImagePatch
         {
             return true;
         }
-        Texture2D? tex = EngineerTextureCache.Load(engPot.CustomImagePath);
+        Texture2D? tex = EngineerTextureCache.LoadMipmapped(engPot.CustomImagePath);
         if (tex != null)
         {
             __result = tex;
@@ -508,7 +589,8 @@ internal static class EngineerPotionLargeImagePatch
         {
             return true;
         }
-        Texture2D? tex = EngineerTextureCache.Load(engPot.CustomImagePath);
+        Texture2D? tex = EngineerTextureCache.Load(engPot.CustomLargeImagePath)
+                      ?? EngineerTextureCache.Load(engPot.CustomImagePath);
         if (tex != null)
         {
             __result = tex;
@@ -527,13 +609,43 @@ internal static class EngineerPotionOutlinePatch
         {
             return true;
         }
-        Texture2D? tex = EngineerTextureCache.Load(engPot.CustomOutlinePath);
+        Texture2D? tex = EngineerTextureCache.LoadMipmapped(engPot.CustomOutlinePath);
         if (tex != null)
         {
             __result = tex;
             return false;
         }
         return true;
+    }
+}
+
+[HarmonyPatch(typeof(NPotion), "Reload")]
+internal static class EngineerPotionFilterPatch
+{
+    private static readonly AccessTools.FieldRef<NPotion, PotionModel?> ModelRef =
+        AccessTools.FieldRefAccess<NPotion, PotionModel?>("_model");
+
+    private static void Postfix(NPotion __instance)
+    {
+        try
+        {
+            if (__instance == null || !__instance.IsNodeReady() || ModelRef(__instance) is not EngineerPotionModel)
+            {
+                return;
+            }
+            if (__instance.Image != null && GodotObject.IsInstanceValid(__instance.Image))
+            {
+                __instance.Image.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+            }
+            if (__instance.Outline != null && GodotObject.IsInstanceValid(__instance.Outline))
+            {
+                __instance.Outline.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Failed to apply mipmap filter on NPotion: {ex.Message}");
+        }
     }
 }
 
