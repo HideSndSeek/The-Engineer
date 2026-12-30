@@ -59,34 +59,29 @@ public sealed class WreckingBall : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(8m);
 }
 
-// 2. Hydraulic Press (REDESIGNED): 2E Attack. Deal 14 [20] damage. Double your Torque (does not consume Torque).
-public sealed class HydraulicPress : EngineerCardModel, ITorqueExemptCard
+// 2. Hydraulic Press (REDESIGNED): 2E Attack. Deal 15 [20] damage. If all other cards in your Hand are Upgraded, hit twice!
+public sealed class HydraulicPress : EngineerCardModel
 {
-    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
+    private bool AllOtherHandCardsUpgraded =>
+        Owner != null && PileType.Hand.GetPile(Owner).Cards.Where(c => c != this).All(c => c.IsUpgraded);
+
+    protected override bool ShouldGlowGoldInternal => AllOtherHandCardsUpgraded;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(14m, ValueProp.Move)
-    };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
-    {
-        HoverTipFactory.FromPower<TorquePower>()
+        new DamageVar(15m, ValueProp.Move)
     };
     public HydraulicPress() : base(2, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        int hits = AllOtherHandCardsUpgraded ? 2 : 1;
         EngineerCardVfx.PlayHeavyCrusherImpact(new[] { cardPlay.Target }, mega: true);
-        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay)
+        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).WithHitCount(hits).FromCard(this, cardPlay)
             .Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
-        int torque = EngineerHooks.GetTorqueAmount(Owner.Creature);
-        if (torque > 0)
-        {
-            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, torque, Owner.Creature, this);
-        }
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(6m);
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(5m);
 }
 
 // 3. Prototype Cannon (STREAMLINED): 2E Attack, Retain. Deal 12 damage. Whenever you play a Cog while this is in your Hand, Upgrade this card. Can be Upgraded any number of times.
