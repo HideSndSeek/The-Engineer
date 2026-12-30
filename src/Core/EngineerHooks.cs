@@ -34,6 +34,7 @@ public sealed class EngineerCombatTracker
     public int CogsPlayedThisCombat { get; set; }
     public int TorqueSpentThisTurn { get; set; }
     public bool PlayedUpgradedCardThisTurn { get; set; }
+    public bool ExhaustedCardThisTurn { get; set; }
     public CardModel? LastTorqueSpentCard { get; set; }
     public int CurrentTurn { get; set; } = -1;
 
@@ -44,6 +45,7 @@ public sealed class EngineerCombatTracker
             CurrentTurn = turnNumber;
             TorqueSpentThisTurn = 0;
             PlayedUpgradedCardThisTurn = false;
+            ExhaustedCardThisTurn = false;
             LastTorqueSpentCard = null;
         }
     }
@@ -104,6 +106,11 @@ public static class EngineerHooks
     public static bool HasPlayedUpgradedCardThisTurn(ICombatState? combatState, Player? player)
     {
         return GetTracker(combatState, player).PlayedUpgradedCardThisTurn;
+    }
+
+    public static bool HasExhaustedCardThisTurn(ICombatState? combatState, Player? player)
+    {
+        return GetTracker(combatState, player).ExhaustedCardThisTurn;
     }
 
     public static bool DoesEnemyIntendAttack(Creature? target)

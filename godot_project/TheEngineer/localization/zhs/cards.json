@@ -145,7 +145,7 @@
   "SCRAP_CANNON.title": "废料加农炮",
   "SCRAP_COMPACTOR.description": "每当有一张牌被[gold]消耗[/gold]，获得{ScrapCompactorPower:diff()}层[gold]扭矩[/gold]。",
   "SCRAP_COMPACTOR.title": "废料压机",
-  "SCRAP_SHOT.description": "造成{CalculatedDamage:diff()}点伤害。\n你的[gold]消耗堆[/gold]中每有一张牌，额外造成{ExtraDamage:diff()}点伤害。",
+  "SCRAP_SHOT.description": "造成{Damage:diff()}点伤害。\n若你本回合[gold]消耗[/gold]过牌，获得{TorquePower:diff()}层[gold]扭矩[/gold]。",
   "SCRAP_SHOT.title": "废料射击",
   "SHARE_SCHEMATICS.description": "所有玩家将{Cards:diff()}张[gold]齿轮[/gold]加入[gold]手牌[/gold]。",
   "SHARE_SCHEMATICS.title": "共享图纸",

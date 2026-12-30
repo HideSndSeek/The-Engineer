@@ -291,6 +291,20 @@ internal static class EngineerGlobalAfterCardPlayedPatch
     }
 }
 
+[HarmonyPatch(typeof(MegaCrit.Sts2.Core.Hooks.Hook), "AfterCardExhausted")]
+internal static class EngineerGlobalAfterCardExhaustedPatch
+{
+    private static void Prefix(MegaCrit.Sts2.Core.Combat.ICombatState combatState, CardModel card)
+    {
+        Player? owner = card?.Owner;
+        if (owner == null || combatState == null)
+        {
+            return;
+        }
+        EngineerHooks.GetTracker(combatState, owner).ExhaustedCardThisTurn = true;
+    }
+}
+
 // 7. Energy Icon Path for "engineer"
 [HarmonyPatch(typeof(EnergyIconHelper), "GetPath", new[] { typeof(string) })]
 internal static class EngineerEnergyIconPathPatch

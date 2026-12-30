@@ -204,29 +204,37 @@ public sealed class HammerDown : EngineerCardModel
     }
 }
 
-// 7. Scrap Shot (REDESIGNED): 0E Attack. Deal 4 [6] damage + 1 [2] for each card in your Exhaust Pile.
+// 7. Scrap Shot (ORIGINAL): 0E Attack. Deal 5 [7] damage. If you have Exhausted a card this turn, gain 2 [3] Torque.
 public sealed class ScrapShot : EngineerCardModel
 {
+    protected override bool ShouldGlowGoldInternal => EngineerHooks.HasExhaustedCardThisTurn(CombatState, Owner);
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new CalculationBaseVar(4m),
-        new ExtraDamageVar(1m),
-        new CalculatedDamageVar(ValueProp.Move).WithMultiplier((CardModel card, Creature? _) =>
-            card.Owner != null ? PileType.Exhaust.GetPile(card.Owner).Cards.Count : 0)
+        new DamageVar(5m, ValueProp.Move),
+        new PowerVar<TorquePower>(2m)
     };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromKeyword(CardKeyword.Exhaust) };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
+        HoverTipFactory.FromPower<TorquePower>()
+    };
     public ScrapShot() : base(0, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
-        await DamageCmd.Attack(DynamicVars.CalculatedDamage).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
+        bool exhaustedThisTurn = EngineerHooks.HasExhaustedCardThisTurn(CombatState, Owner);
+        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
+        if (exhaustedThisTurn)
+        {
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+        }
     }
 
     protected override void OnUpgrade()
     {
-        DynamicVars.CalculationBase.UpgradeValueBy(2m);
-        DynamicVars.ExtraDamage.UpgradeValueBy(1m);
+        DynamicVars.Damage.UpgradeValueBy(2m);
+        DynamicVars["TorquePower"].UpgradeValueBy(1m);
     }
 }
 

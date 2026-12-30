@@ -145,7 +145,7 @@
   "SCRAP_CANNON.title": "Scrap Cannon",
   "SCRAP_COMPACTOR.description": "Whenever a card is [gold]Exhausted[/gold], gain {ScrapCompactorPower:diff()} [gold]Torque[/gold].",
   "SCRAP_COMPACTOR.title": "Scrap Compactor",
-  "SCRAP_SHOT.description": "Deal {CalculatedDamage:diff()} damage.\nDeals {ExtraDamage:diff()} additional damage for each card in your [gold]Exhaust Pile[/gold].",
+  "SCRAP_SHOT.description": "Deal {Damage:diff()} damage.\nIf you have [gold]Exhausted[/gold] a card this turn, gain {TorquePower:diff()} [gold]Torque[/gold].",
   "SCRAP_SHOT.title": "Scrap Shot",
   "SHARE_SCHEMATICS.description": "ALL players add {Cards:diff()} [gold]{Cards:plural:Cog|Cogs}[/gold] into their [gold]Hand[/gold].",
   "SHARE_SCHEMATICS.title": "Share Schematics",
