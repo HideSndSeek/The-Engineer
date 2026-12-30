@@ -612,16 +612,16 @@ public static class EngineerVisualsAnimator
                     case ActionKind.Attack:
                     {
                         useTwoHandGrip = false;
-                        // 4-Phase Game-Feel Choreography with natural 2-bone left arm counterbalance!
+                        // 4-Phase Game-Feel Choreography: right arm cocks cleanly back-left (zero chest clipping, zero layer pop!)
                         if (u < 0.25f)
                         {
                             float e = EaseInCubic(u / 0.25f);
-                            tRootDx = -28f * e; tRootDy = 2f * e;
+                            tRootDx = -26f * e; tRootDy = 2f * e;
                             tSquashX = Mathf.Lerp(1.0f, 1.038f, e);
                             tLegSy = Mathf.Lerp(1.0f, 0.89f, e);
                             tLegL = 12f * e; tLegR = 5f * e;
-                            tTorso = -16f * e; tHead = 11f * e;
-                            tArmR = 34f * e; tWrenchRot = -108f * e;
+                            tTorso = -18f * e; tHead = 13f * e;
+                            tArmR = 58f * e; tWrenchRot = -112f * e;
                             tArmL = -10f * e; tArmLElbow = -10f * e;
                             tTail = -24f * e; tEarL = -12f * e; tEarR = 12f * e;
                         }
@@ -640,16 +640,16 @@ public static class EngineerVisualsAnimator
                                 SpawnAttackVfx(st.VfxRoot);
                             }
                             float sn = EaseOutQuart(p);
-                            tRootDx = Mathf.Lerp(-28f, 58f, sn);
+                            tRootDx = Mathf.Lerp(-26f, 58f, sn);
                             tRootDy = -9f * Mathf.Sin(p * Mathf.Pi);
                             tSquashX = Mathf.Lerp(1.038f, 0.968f, sn);
                             tLegSy = Mathf.Lerp(0.89f, 0.96f, sn);
                             tLegL = Mathf.Lerp(12f, 20f, sn);
                             tLegR = Mathf.Lerp(5f, -20f, sn);
-                            tTorso = Mathf.Lerp(-16f, 20f, sn);
-                            tHead = Mathf.Lerp(11f, -13f, sn);
-                            tArmR = Mathf.Lerp(34f, -18f, sn);
-                            tWrenchRot = Mathf.Lerp(-108f, 72f, sn);
+                            tTorso = Mathf.Lerp(-18f, 20f, sn);
+                            tHead = Mathf.Lerp(13f, -13f, sn);
+                            tArmR = Mathf.Lerp(58f, -18f, sn);
+                            tWrenchRot = Mathf.Lerp(-112f, 72f, sn);
                             tArmL = Mathf.Lerp(-10f, -16f, sn);
                             tArmLElbow = Mathf.Lerp(-10f, 18f, sn);
                             tTail = 26f * sn; tEarL = -16f * sn; tEarR = 14f * sn;
@@ -1233,24 +1233,8 @@ public static class EngineerVisualsAnimator
         if (st.ArmRPivot != null) st.ArmRPivot.RotationDegrees = armR;
         if (st.WrenchPivot != null && st.TorsoPivot != null)
         {
-            // Pure z_index = 0 tree-order swap via MoveChild (FIXED Godot MoveChild index shift so Wrench ALWAYS stays behind ArmR!)
-            bool wantBehind = wrot < -14f && dropBlend < 0.05f;
-            if (st.WrenchPivot.GetParent() == st.TorsoPivot && wantBehind != st.WrenchIsBehindTorso)
-            {
-                st.WrenchIsBehindTorso = wantBehind;
-                if (wantBehind)
-                {
-                    st.TorsoPivot.MoveChild(st.WrenchPivot, 0);
-                }
-                else if (st.ArmRPivot != null)
-                {
-                    int armIdx = st.ArmRPivot.GetIndex();
-                    int curIdx = st.WrenchPivot.GetIndex();
-                    int targetIdx = curIdx < armIdx ? Math.Max(0, armIdx - 1) : armIdx;
-                    st.TorsoPivot.MoveChild(st.WrenchPivot, targetIdx);
-                }
-            }
-
+            // Keep WrenchPivot continuously in front of Torso/Head and directly behind the gripping right hand (ArmR)!
+            // Never teleport behind Torso while the near-side right arm holds the handle in front of Torso.
             Vector2 heldInTorso = RestArmRShoulder + Rot2D(RestWrenchPos.X, RestWrenchPos.Y, armR);
             float heldRotInTorso = armR + wrot;
             if (dropBlend > 0.001f)
