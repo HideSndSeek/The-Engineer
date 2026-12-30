@@ -251,7 +251,7 @@ public sealed class ClockworkEscapement : EngineerRelicModel
     }
 }
 
-// 9. Shop Relic: Every 3 cards you Exhaust, Upgrade a random card from your Discard Pile and return it to your Hand (or draw 1 card if empty).
+// 9. Shop Relic: Every 3 cards you Exhaust, Upgrade a random card from your Discard Pile and return it to your Hand.
 public sealed class SalvageMagnet : EngineerRelicModel
 {
     private const int Threshold = 3;
@@ -289,12 +289,12 @@ public sealed class SalvageMagnet : EngineerRelicModel
         if (_counter >= Threshold)
         {
             _counter = 0;
-            Flash();
             var candidates = PileType.Discard.GetPile(Owner).Cards
                 .Where(c => c.Type != CardType.Status && c.Type != CardType.Curse && c.Type != CardType.Quest)
                 .ToList();
             if (candidates.Count > 0)
             {
+                Flash();
                 CardModel? picked = Owner.RunState.Rng.CombatCardSelection.NextItem(candidates);
                 if (picked != null)
                 {
@@ -304,10 +304,6 @@ public sealed class SalvageMagnet : EngineerRelicModel
                     }
                     await CardPileCmd.Add(picked, PileType.Hand);
                 }
-            }
-            else
-            {
-                await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
             }
         }
         InvokeDisplayAmountChanged();
