@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=31 format=3]
 
 [ext_resource type="Script" path="res://src/Core/Nodes/Screens/Shops/NMerchantCharacter.cs" id="1_script"]
 [ext_resource type="Shader" path="res://shaders/engineer_combat_live.gdshader" id="2_shader"]
@@ -22,11 +22,88 @@
 [ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_holo_gear_small.png" id="19_gear_small"]
 [ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_star_flare.png" id="20_flare"]
 [ext_resource type="CanvasItemMaterial" path="res://themes/canvas_item_material_additive_shared.tres" id="21_add"]
+[ext_resource type="Shader" path="res://shaders/engineer_cloth_wave.gdshader" id="23_cloth_shader"]
+[ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_ground_shadow.png" id="24_shadow"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_merchant"]
 resource_local_to_scene = true
 shader = ExtResource("2_shader")
-shader_parameter/sharpness = 0.20
+shader_parameter/sharpness = 0.0
+shader_parameter/torque_glow = 0.08
+shader_parameter/campfire_glow = 0.0
+shader_parameter/flash_amount = 0.0
+shader_parameter/flash_color = Color(1, 0.88, 0.96, 1)
+shader_parameter/desaturate = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_tail"]
+resource_local_to_scene = true
+shader = ExtResource("23_cloth_shader")
+shader_parameter/pin_uv = Vector2(0.8228, 0.7236)
+shader_parameter/wave_axis = Vector2(0.32, 1)
+shader_parameter/wave_amp = 0.020
+shader_parameter/wave_freq = 1.9
+shader_parameter/wave_phase = 0.8
+shader_parameter/bend_impulse = 0.0
+shader_parameter/torque_glow = 0.08
+shader_parameter/campfire_glow = 0.0
+shader_parameter/flash_amount = 0.0
+shader_parameter/flash_color = Color(1, 0.88, 0.96, 1)
+shader_parameter/desaturate = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_bhl"]
+resource_local_to_scene = true
+shader = ExtResource("23_cloth_shader")
+shader_parameter/pin_uv = Vector2(0.7897, 0.2549)
+shader_parameter/wave_axis = Vector2(1, 0.12)
+shader_parameter/wave_amp = 0.018
+shader_parameter/wave_freq = 2.0
+shader_parameter/wave_phase = 0.0
+shader_parameter/bend_impulse = 0.0
+shader_parameter/torque_glow = 0.08
+shader_parameter/campfire_glow = 0.0
+shader_parameter/flash_amount = 0.0
+shader_parameter/flash_color = Color(1, 0.88, 0.96, 1)
+shader_parameter/desaturate = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_bhr"]
+resource_local_to_scene = true
+shader = ExtResource("23_cloth_shader")
+shader_parameter/pin_uv = Vector2(0.3129, 0.0778)
+shader_parameter/wave_axis = Vector2(1, -0.1)
+shader_parameter/wave_amp = 0.017
+shader_parameter/wave_freq = 2.15
+shader_parameter/wave_phase = 1.9
+shader_parameter/bend_impulse = 0.0
+shader_parameter/torque_glow = 0.08
+shader_parameter/campfire_glow = 0.0
+shader_parameter/flash_amount = 0.0
+shader_parameter/flash_color = Color(1, 0.88, 0.96, 1)
+shader_parameter/desaturate = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_ribl"]
+resource_local_to_scene = true
+shader = ExtResource("23_cloth_shader")
+shader_parameter/pin_uv = Vector2(0.7464, 0.2857)
+shader_parameter/wave_axis = Vector2(1, 0.15)
+shader_parameter/wave_amp = 0.018
+shader_parameter/wave_freq = 2.25
+shader_parameter/wave_phase = 2.7
+shader_parameter/bend_impulse = 0.0
+shader_parameter/torque_glow = 0.08
+shader_parameter/campfire_glow = 0.0
+shader_parameter/flash_amount = 0.0
+shader_parameter/flash_color = Color(1, 0.88, 0.96, 1)
+shader_parameter/desaturate = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_ribr"]
+resource_local_to_scene = true
+shader = ExtResource("23_cloth_shader")
+shader_parameter/pin_uv = Vector2(0.25, 0.3214)
+shader_parameter/wave_axis = Vector2(1, -0.12)
+shader_parameter/wave_amp = 0.018
+shader_parameter/wave_freq = 2.35
+shader_parameter/wave_phase = 4.1
+shader_parameter/bend_impulse = 0.0
 shader_parameter/torque_glow = 0.08
 shader_parameter/campfire_glow = 0.0
 shader_parameter/flash_amount = 0.0
@@ -35,6 +112,12 @@ shader_parameter/desaturate = 0.0
 
 [node name="EngineerMerchant" type="Node2D"]
 script = ExtResource("1_script")
+
+[node name="GroundShadow" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0.82)
+position = Vector2(2, 50)
+scale = Vector2(0.84, 0.64)
+texture = ExtResource("24_shadow")
 
 [node name="Visuals" type="Node2D" parent="."]
 position = Vector2(0, 48)
@@ -47,28 +130,28 @@ position = Vector2(0, -286)
 position = Vector2(-138, 8)
 
 [node name="Tail" type="Sprite2D" parent="Visuals/Hip/TailPivot"]
-material = SubResource("ShaderMat_merchant")
+material = SubResource("ShaderMat_tail")
 texture = ExtResource("5_tail")
 centered = false
-offset = Vector2(-189, -124)
+offset = Vector2(-209, -144)
 
 [node name="BackHairLPivot" type="Node2D" parent="Visuals/Hip"]
 position = Vector2(-84, -267)
 
 [node name="BackHairL" type="Sprite2D" parent="Visuals/Hip/BackHairLPivot"]
-material = SubResource("ShaderMat_merchant")
+material = SubResource("ShaderMat_bhl")
 texture = ExtResource("6_bhl")
 centered = false
-offset = Vector2(-164, -58)
+offset = Vector2(-184, -78)
 
 [node name="BackHairRPivot" type="Node2D" parent="Visuals/Hip"]
 position = Vector2(82, -187)
 
 [node name="BackHairR" type="Sprite2D" parent="Visuals/Hip/BackHairRPivot"]
-material = SubResource("ShaderMat_merchant")
+material = SubResource("ShaderMat_bhr")
 texture = ExtResource("7_bhr")
 centered = false
-offset = Vector2(-26, 7)
+offset = Vector2(-46, -13)
 
 [node name="LegLPivot" type="Node2D" parent="Visuals/Hip"]
 position = Vector2(-58, 18)
@@ -94,19 +177,19 @@ offset = Vector2(-41, -48)
 position = Vector2(-120, 18)
 
 [node name="RibbonL" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/RibbonLPivot"]
-material = SubResource("ShaderMat_merchant")
+material = SubResource("ShaderMat_ribl")
 texture = ExtResource("8_ribl")
 centered = false
-offset = Vector2(-83, -28)
+offset = Vector2(-103, -48)
 
 [node name="RibbonRPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
 position = Vector2(100, 8)
 
 [node name="RibbonR" type="Sprite2D" parent="Visuals/Hip/TorsoPivot/RibbonRPivot"]
-material = SubResource("ShaderMat_merchant")
+material = SubResource("ShaderMat_ribr")
 texture = ExtResource("9_ribr")
 centered = false
-offset = Vector2(-10, -25)
+offset = Vector2(-30, -45)
 
 [node name="ArmLUpperPivot" type="Node2D" parent="Visuals/Hip/TorsoPivot"]
 position = Vector2(42, -230)

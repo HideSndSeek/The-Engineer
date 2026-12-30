@@ -25,6 +25,7 @@ using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Potions;
+using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Nodes.RestSite;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
@@ -430,12 +431,12 @@ internal static class EngineerRelicIconPatch
     {
         if (__instance is EngineerRelicModel engRelic)
         {
-            Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomIconPath);
+            Texture2D? tex = EngineerTextureCache.LoadMipmapped(engRelic.CustomIconPath);
             if (tex != null) { __result = tex; return false; }
         }
         else if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
         {
-            Texture2D? tex = EngineerTextureCache.Load(EngineerYummyCookieHelper.CookieIconPath);
+            Texture2D? tex = EngineerTextureCache.LoadMipmapped(EngineerYummyCookieHelper.CookieIconPath);
             if (tex != null) { __result = tex; return false; }
         }
         return true;
@@ -449,12 +450,12 @@ internal static class EngineerRelicBigIconPatch
     {
         if (__instance is EngineerRelicModel engRelic)
         {
-            Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomIconPath);
+            Texture2D? tex = EngineerTextureCache.LoadMipmapped(engRelic.CustomIconPath);
             if (tex != null) { __result = tex; return false; }
         }
         else if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
         {
-            Texture2D? tex = EngineerTextureCache.Load(EngineerYummyCookieHelper.CookieIconPath);
+            Texture2D? tex = EngineerTextureCache.LoadMipmapped(EngineerYummyCookieHelper.CookieIconPath);
             if (tex != null) { __result = tex; return false; }
         }
         return true;
@@ -468,17 +469,52 @@ internal static class EngineerRelicOutlinePatch
     {
         if (__instance is EngineerRelicModel engRelic)
         {
-            Texture2D? tex = EngineerTextureCache.Load(engRelic.CustomOutlinePath)
-                          ?? EngineerTextureCache.Load(engRelic.CustomIconPath);
+            Texture2D? tex = EngineerTextureCache.LoadMipmapped(engRelic.CustomOutlinePath)
+                          ?? EngineerTextureCache.LoadMipmapped(engRelic.CustomIconPath);
             if (tex != null) { __result = tex; return false; }
         }
         else if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
         {
-            Texture2D? tex = EngineerTextureCache.Load(EngineerYummyCookieHelper.CookieOutlinePath)
-                          ?? EngineerTextureCache.Load(EngineerYummyCookieHelper.CookieIconPath);
+            Texture2D? tex = EngineerTextureCache.LoadMipmapped(EngineerYummyCookieHelper.CookieOutlinePath)
+                          ?? EngineerTextureCache.LoadMipmapped(EngineerYummyCookieHelper.CookieIconPath);
             if (tex != null) { __result = tex; return false; }
         }
         return true;
+    }
+}
+
+[HarmonyPatch(typeof(NRelic), "Reload")]
+internal static class EngineerRelicFilterPatch
+{
+    private static readonly AccessTools.FieldRef<NRelic, RelicModel?> ModelRef =
+        AccessTools.FieldRefAccess<NRelic, RelicModel?>("_model");
+
+    private static void Postfix(NRelic __instance)
+    {
+        try
+        {
+            if (__instance == null || !__instance.IsNodeReady())
+            {
+                return;
+            }
+            RelicModel? model = ModelRef(__instance);
+            if (model is not EngineerRelicModel && (model == null || !EngineerYummyCookieHelper.IsEngineerCookie(model)))
+            {
+                return;
+            }
+            if (__instance.Icon != null && GodotObject.IsInstanceValid(__instance.Icon))
+            {
+                __instance.Icon.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+            }
+            if (__instance.Outline != null && GodotObject.IsInstanceValid(__instance.Outline))
+            {
+                __instance.Outline.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Failed to apply mipmap filter on NRelic: {ex.Message}");
+        }
     }
 }
 
@@ -701,7 +737,7 @@ internal static class EngineerPowerIconPatch
         {
             return true;
         }
-        Texture2D? tex = EngineerTextureCache.Load(engPow.CustomIconPath);
+        Texture2D? tex = EngineerTextureCache.LoadMipmapped(engPow.CustomIconPath);
         if (tex != null)
         {
             __result = tex;
@@ -720,13 +756,42 @@ internal static class EngineerPowerBigIconPatch
         {
             return true;
         }
-        Texture2D? tex = EngineerTextureCache.Load(engPow.CustomIconPath);
+        Texture2D? tex = EngineerTextureCache.LoadMipmapped(engPow.CustomIconPath);
         if (tex != null)
         {
             __result = tex;
             return false;
         }
         return true;
+    }
+}
+
+[HarmonyPatch(typeof(NPower), "Reload")]
+internal static class EngineerPowerFilterPatch
+{
+    private static readonly AccessTools.FieldRef<NPower, PowerModel?> ModelRef =
+        AccessTools.FieldRefAccess<NPower, PowerModel?>("_model");
+    private static readonly AccessTools.FieldRef<NPower, TextureRect?> IconRef =
+        AccessTools.FieldRefAccess<NPower, TextureRect?>("_icon");
+
+    private static void Postfix(NPower __instance)
+    {
+        try
+        {
+            if (__instance == null || !__instance.IsNodeReady() || ModelRef(__instance) is not EngineerPowerModel)
+            {
+                return;
+            }
+            TextureRect? icon = IconRef(__instance);
+            if (icon != null && GodotObject.IsInstanceValid(icon))
+            {
+                icon.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[TheEngineer] Failed to apply mipmap filter on NPower: {ex.Message}");
+        }
     }
 }
 

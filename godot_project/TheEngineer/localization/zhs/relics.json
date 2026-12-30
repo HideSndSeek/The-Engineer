@@ -20,7 +20,7 @@
   "PRESSURE_VALVE.description": "每消耗[blue]3[/blue]次[gold]扭矩[/gold]，获得{Energy:energyIcons()}。",
   "PRESSURE_VALVE.flavor": "既然能导回主锅炉，就绝不浪费哪怕一丝蒸汽。",
   "PRESSURE_VALVE.title": "泄压阀",
-  "SALVAGE_MAGNET.description": "每当你[gold]消耗[/gold]一张牌，将一张[gold]齿轮[/gold]加入你的[gold]弃牌堆[/gold]。",
+  "SALVAGE_MAGNET.description": "每[gold]消耗[/gold][blue]3[/blue]张牌，从[gold]弃牌堆[/gold]随机将[blue]{Cards}[/blue]张牌[gold]升级[/gold]并收回[gold]手牌[/gold]（若无牌可收则抽[blue]{Cards}[/blue]张牌）。",
   "SALVAGE_MAGNET.flavor": "只要磁力够强，高塔里就没有真正的垃圾。",
   "SALVAGE_MAGNET.title": "磁力回收器",
   "TENSION_SPRING.description": "在你的回合开始时，若你没有[gold]扭矩[/gold]，获得[blue]{TorquePower}[/blue]层[gold]扭矩[/gold]。",

@@ -79,6 +79,14 @@ public static class EngineerVisualsAnimator
         public Node2D? ArmLPivot;
         public Sprite2D? GauntletGlow;
         public ShaderMaterial? SharedMat;
+        public readonly List<(ShaderMaterial Mat, float Sign, bool IsTail)> ClothMats = new();
+
+        public Sprite2D? GroundShadow;
+        public Vector2 BaseShadowPos;
+        public Vector2 BaseShadowScale;
+        public Sprite2D? WrenchSlash;
+        public ShaderMaterial? WrenchSlashMat;
+        public Tween? SlashTween;
 
         public Node2D? TorqueAura;
         public Sprite2D? OuterGear;
@@ -218,15 +226,42 @@ public static class EngineerVisualsAnimator
 
     private static Texture2D? LoadExprTexture(ExprKind kind) => kind switch
     {
-        ExprKind.Focus => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_focus.png"),
-        ExprKind.Blink => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_blink.png"),
-        ExprKind.Happy => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_happy.png"),
-        ExprKind.Cozy => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_cozy.png"),
-        ExprKind.Wince => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_wince.png"),
-        ExprKind.Sleep => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_sleep.png"),
-        ExprKind.Dead => EngineerTextureCache.Load("res://images/characters/engineer/rig/eng_expr_dead.png"),
+        ExprKind.Focus => EngineerTextureCache.LoadMipmapped("res://images/characters/engineer/rig/eng_expr_focus.png"),
+        ExprKind.Blink => EngineerTextureCache.LoadMipmapped("res://images/characters/engineer/rig/eng_expr_blink.png"),
+        ExprKind.Happy => EngineerTextureCache.LoadMipmapped("res://images/characters/engineer/rig/eng_expr_happy.png"),
+        ExprKind.Cozy => EngineerTextureCache.LoadMipmapped("res://images/characters/engineer/rig/eng_expr_cozy.png"),
+        ExprKind.Wince => EngineerTextureCache.LoadMipmapped("res://images/characters/engineer/rig/eng_expr_wince.png"),
+        ExprKind.Sleep => EngineerTextureCache.LoadMipmapped("res://images/characters/engineer/rig/eng_expr_sleep.png"),
+        ExprKind.Dead => EngineerTextureCache.LoadMipmapped("res://images/characters/engineer/rig/eng_expr_dead.png"),
         _ => null
     };
+
+    /// <summary>
+    /// Upgrades every rig Sprite2D texture to GPU-mipmapped ImageTexture + LinearWithMipmapsAnisotropic
+    /// filtering so scaled/rotated 2D skeletal parts stay as silky and shimmer-free as vanilla Spine2D.
+    /// </summary>
+    private static void UpgradeRigMipmaps(Node? node)
+    {
+        if (node == null || !GodotObject.IsInstanceValid(node)) return;
+        if (node is Sprite2D sp)
+        {
+            if (sp.Texture != null)
+            {
+                string path = sp.Texture.ResourcePath;
+                if (!string.IsNullOrEmpty(path) && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    Texture2D? mipped = EngineerTextureCache.LoadMipmapped(path);
+                    if (mipped != null) sp.Texture = mipped;
+                }
+            }
+            sp.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+        }
+        int count = node.GetChildCount();
+        for (int i = 0; i < count; i++)
+        {
+            UpgradeRigMipmaps(node.GetChild(i));
+        }
+    }
 
     public static void RegisterCombatCreature(Creature creature, NCreatureVisuals visuals)
     {
@@ -275,6 +310,14 @@ public static class EngineerVisualsAnimator
 
         ShaderMaterial? sharedMat = (torsoSprite?.Material ?? rigRoot.Material) as ShaderMaterial;
         Node2D? torqueAura = isCombat ? parent?.GetNodeOrNull<Node2D>("TorqueAura") : null;
+        Sprite2D? groundShadow = parent?.GetNodeOrNull<Sprite2D>("GroundShadow");
+        Node2D? vfxRoot = parent?.GetNodeOrNull<Node2D>("VfxAnchor") ?? parent as Node2D ?? rigRoot;
+        Sprite2D? wrenchSlash = vfxRoot?.GetNodeOrNull<Sprite2D>("WrenchSlash");
+
+        // Upgrade every articulated sprite, shadow, and slash texture to GPU mipmaps + anisotropic filtering!
+        UpgradeRigMipmaps(rigRoot);
+        UpgradeRigMipmaps(groundShadow);
+        UpgradeRigMipmaps(wrenchSlash);
 
         var st = new ArticulatedRigState
         {
@@ -300,11 +343,16 @@ public static class EngineerVisualsAnimator
             ArmLPivot = armLPivot,
             GauntletGlow = armLPivot?.GetNodeOrNull<Sprite2D>("GauntletGlow"),
             SharedMat = sharedMat,
+            GroundShadow = groundShadow,
+            BaseShadowPos = groundShadow?.Position ?? Vector2.Zero,
+            BaseShadowScale = groundShadow?.Scale ?? Vector2.One,
+            WrenchSlash = wrenchSlash,
+            WrenchSlashMat = wrenchSlash?.Material as ShaderMaterial,
             TorqueAura = torqueAura,
             OuterGear = torqueAura?.GetNodeOrNull<Sprite2D>("OuterGear"),
             InnerGear = torqueAura?.GetNodeOrNull<Sprite2D>("InnerGear"),
             TorqueSparks = torqueAura?.GetNodeOrNull<CpuParticles2D>("TorqueSparks"),
-            VfxRoot = parent?.GetNodeOrNull<Node2D>("VfxAnchor") ?? parent as Node2D ?? rigRoot,
+            VfxRoot = vfxRoot,
             Context = ctx,
             BasePos = rigRoot.Position,
             BaseScale = new Vector2(Mathf.Abs(rigRoot.Scale.X), Mathf.Abs(rigRoot.Scale.Y)),
@@ -315,6 +363,19 @@ public static class EngineerVisualsAnimator
             TargetCampfireGlow = isRestSite ? 0.88f : 0f,
             CurrentCampfireGlow = isRestSite ? 0.88f : 0f,
         };
+
+        void RegisterClothMat(Node2D? pivot, string spriteName, float sign, bool isTail)
+        {
+            if (pivot?.GetNodeOrNull<Sprite2D>(spriteName)?.Material is ShaderMaterial cm && cm != sharedMat)
+            {
+                st.ClothMats.Add((cm, sign, isTail));
+            }
+        }
+        RegisterClothMat(st.TailPivot, "Tail", -0.85f, isTail: true);
+        RegisterClothMat(st.BackHairLPivot, "BackHairL", 1.0f, isTail: false);
+        RegisterClothMat(st.BackHairRPivot, "BackHairR", 0.85f, isTail: false);
+        RegisterClothMat(st.RibbonLPivot, "RibbonL", 0.90f, isTail: false);
+        RegisterClothMat(st.RibbonRPivot, "RibbonR", 0.85f, isTail: false);
 
         st.LegScaleY.Reset(isRestSite ? 0.86f : 1.0f);
         st.LegLRot.Reset(isRestSite ? 8f : 0f);
@@ -377,20 +438,28 @@ public static class EngineerVisualsAnimator
         st.CurrentCampfireGlow = Mathf.Lerp(st.CurrentCampfireGlow, st.TargetCampfireGlow, 1f - Mathf.Exp(-2.8f * dt));
         st.CurrentDesaturate = Mathf.Lerp(st.CurrentDesaturate, st.TargetDesaturate, 1f - Mathf.Exp(-3.5f * dt));
 
-        if (st.SharedMat != null)
+        float flashAmount = 0f;
+        if (st.FlashTimer > 0f)
         {
-            st.SharedMat.SetShaderParameter("torque_glow", st.CurrentTorqueGlow);
-            st.SharedMat.SetShaderParameter("campfire_glow", st.CurrentCampfireGlow);
-            st.SharedMat.SetShaderParameter("desaturate", st.CurrentDesaturate);
-            if (st.FlashTimer > 0f)
-            {
-                st.FlashTimer = Math.Max(0f, st.FlashTimer - dt);
-                float f = st.FlashDuration > 0.001f ? st.FlashTimer / st.FlashDuration : 0f;
-                st.SharedMat.SetShaderParameter("flash_color", st.FlashColor);
-                st.SharedMat.SetShaderParameter("flash_amount", f);
-            }
-            else st.SharedMat.SetShaderParameter("flash_amount", 0f);
+            st.FlashTimer = Math.Max(0f, st.FlashTimer - dt);
+            flashAmount = st.FlashDuration > 0.001f ? st.FlashTimer / st.FlashDuration : 0f;
         }
+
+        void SyncCommonShaderParams(ShaderMaterial mat)
+        {
+            mat.SetShaderParameter("torque_glow", st.CurrentTorqueGlow);
+            mat.SetShaderParameter("campfire_glow", st.CurrentCampfireGlow);
+            mat.SetShaderParameter("desaturate", st.CurrentDesaturate);
+            if (flashAmount > 0f)
+            {
+                mat.SetShaderParameter("flash_color", st.FlashColor);
+                mat.SetShaderParameter("flash_amount", flashAmount);
+            }
+            else mat.SetShaderParameter("flash_amount", 0f);
+        }
+
+        if (st.SharedMat != null) SyncCommonShaderParams(st.SharedMat);
+        for (int i = 0; i < st.ClothMats.Count; i++) SyncCommonShaderParams(st.ClothMats[i].Mat);
 
         // ------------------------------------------------------------
         // 1. BASE MULTI-LIMB POSTURE TARGETS (ZERO CLIPPING, HUMAN ANATOMY!)
@@ -559,9 +628,15 @@ public static class EngineerVisualsAnimator
                         else if (u < 0.44f)
                         {
                             float p = (u - 0.25f) / 0.19f;
-                            if (p >= 0.42f && st.ActionMilestone < 1)
+                            if (p >= 0.12f && st.ActionMilestone < 1)
                             {
                                 st.ActionMilestone = 1;
+                                PlayWrenchSlashSweep(st);
+                                SpawnBootDust(st.VfxRoot, new Vector2(-14f * st.FacingSign, 152f), new Vector2(-1f * st.FacingSign, -0.22f), 6);
+                            }
+                            if (p >= 0.42f && st.ActionMilestone < 2)
+                            {
+                                st.ActionMilestone = 2;
                                 SpawnAttackVfx(st.VfxRoot);
                             }
                             float sn = EaseOutQuart(p);
@@ -698,6 +773,11 @@ public static class EngineerVisualsAnimator
                         // Instant Frame-1 Knockback + Subtle Trauma Tremor -> Weighted Stagger Recovery!
                         if (u < 0.18f)
                         {
+                            if (st.ActionMilestone < 1)
+                            {
+                                st.ActionMilestone = 1;
+                                SpawnBootDust(st.VfxRoot, new Vector2(12f * st.FacingSign, 152f), new Vector2(1f * st.FacingSign, -0.20f), 6);
+                            }
                             float sn = EaseOutCubic(u / 0.18f);
                             float tremor = Mathf.Sin(u * 95f) * (1f - sn) * 3.5f;
                             tRootDx = -30f * sn + tremor;
@@ -760,6 +840,11 @@ public static class EngineerVisualsAnimator
                         }
                         else
                         {
+                            if (st.ActionMilestone < 1)
+                            {
+                                st.ActionMilestone = 1;
+                                SpawnBootDust(st.VfxRoot, new Vector2(0f, 154f), new Vector2(0f, -1f), 6);
+                            }
                             float p = (u - 0.88f) / 0.12f;
                             float land = Mathf.Sin(p * Mathf.Pi);
                             tRootDy = 5f * land; tSquashX = 1.0f + 0.030f * land; tLegSy = 1.0f - 0.045f * land;
@@ -817,6 +902,7 @@ public static class EngineerVisualsAnimator
                                 st.ForcedExpr = ExprKind.Dead;
                                 st.ForcedExprTimer = 99999f;
                                 SpawnDeathWisps(st.VfxRoot);
+                                SpawnBootDust(st.VfxRoot, new Vector2(-36f * st.FacingSign, 156f), new Vector2(0f, -1f), 10);
                             }
                             float p = (u - 0.64f) / 0.36f;
                             float thud = Mathf.Sin(p * Mathf.Pi) * Mathf.Exp(-p * 3.8f);
@@ -1075,6 +1161,29 @@ public static class EngineerVisualsAnimator
         // ------------------------------------------------------------
         st.RigRoot.Position = st.BasePos + new Vector2(rdx * st.FacingSign, rdy);
         st.RigRoot.Scale = new Vector2(st.BaseScale.X * sqx * st.FacingSign, st.BaseScale.Y);
+
+        // Drive Spine-like root-pinned cloth/hair/tail wave inertia smoothly inside safe 20px border!
+        for (int i = 0; i < st.ClothMats.Count; i++)
+        {
+            var (cm, sign, isTail) = st.ClothMats[i];
+            float rawImp = st.IsDead ? 0f : ((isTail ? tailInertia : hairInertia) * 0.00145f * sign);
+            cm.SetShaderParameter("bend_impulse", Mathf.Clamp(rawImp, -0.040f, 0.040f));
+        }
+
+        // Drive painterly ground contact shadow (contracts on airborne hops, widens cleanly on Death collapse!)
+        if (st.GroundShadow != null && GodotObject.IsInstanceValid(st.GroundShadow))
+        {
+            float airShrink = Mathf.Clamp(1f + rdy * 0.0065f, 0.70f, 1.05f);
+            float deadWidenX = Mathf.Lerp(1f, 1.48f, dropBlend);
+            float deadScaleY = Mathf.Lerp(1f, 0.88f, dropBlend);
+            float deadShiftX = Mathf.Lerp(0f, -26f, dropBlend);
+            float baseAlpha = st.Context == RigContext.Merchant ? 0.82f : 0.88f;
+            st.GroundShadow.Position = st.BaseShadowPos + new Vector2((rdx + deadShiftX) * st.FacingSign, 0f);
+            st.GroundShadow.Scale = new Vector2(
+                st.BaseShadowScale.X * airShrink * deadWidenX,
+                st.BaseShadowScale.Y * airShrink * deadScaleY);
+            st.GroundShadow.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(baseAlpha * airShrink, 0.42f, 0.92f));
+        }
 
         if (st.Hip != null)
         {
@@ -1620,27 +1729,74 @@ public static class EngineerVisualsAnimator
         cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
     }
 
+    private static void PlayWrenchSlashSweep(ArticulatedRigState st)
+    {
+        if (st.WrenchSlash == null || !GodotObject.IsInstanceValid(st.WrenchSlash) || st.WrenchSlashMat == null)
+        {
+            return;
+        }
+        if (st.SlashTween != null && GodotObject.IsInstanceValid(st.SlashTween))
+        {
+            st.SlashTween.Kill();
+        }
+        st.WrenchSlash.Visible = true;
+        st.WrenchSlash.Scale = new Vector2(0.72f * st.FacingSign, 0.72f);
+        st.WrenchSlash.Position = new Vector2(88f * st.FacingSign, -18f);
+        st.WrenchSlashMat.SetShaderParameter("progress", 0.0f);
+
+        Tween tw = st.WrenchSlash.CreateTween();
+        st.SlashTween = tw;
+        tw.TweenMethod(
+            Callable.From<float>(v =>
+            {
+                if (st.WrenchSlashMat != null && GodotObject.IsInstanceValid(st.WrenchSlashMat))
+                {
+                    st.WrenchSlashMat.SetShaderParameter("progress", v);
+                }
+            }),
+            0.0f, 1.0f, 0.24)
+            .SetTrans(Tween.TransitionType.Quad)
+            .SetEase(Tween.EaseType.Out);
+        tw.TweenCallback(Callable.From(() =>
+        {
+            if (st.WrenchSlash != null && GodotObject.IsInstanceValid(st.WrenchSlash))
+            {
+                st.WrenchSlash.Visible = false;
+            }
+        }));
+    }
+
+    private static void SpawnBootDust(Node2D? root, Vector2 pos, Vector2 dir, int amount)
+    {
+        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        Texture2D? tex = EngineerTextureCache.LoadMipmapped("res://images/characters/engineer/rig/eng_ground_shadow.png");
+        if (tex == null) return;
+        var grad = new Gradient
+        {
+            Offsets = new[] { 0f, 0.35f, 1f },
+            Colors = new[]
+            {
+                new Color(0.92f, 0.84f, 0.90f, 0.0f),
+                new Color(0.88f, 0.78f, 0.86f, 0.52f),
+                new Color(0.78f, 0.68f, 0.78f, 0.0f)
+            }
+        };
+        var p = new CpuParticles2D
+        {
+            Position = pos, Texture = tex, Amount = amount, OneShot = true, Explosiveness = 0.88f, Lifetime = 0.42,
+            Direction = dir.Normalized(), Spread = 52f, Gravity = new Vector2(0f, -35f),
+            InitialVelocityMin = 45f, InitialVelocityMax = 115f,
+            DampingMin = 120f, DampingMax = 180f,
+            ScaleAmountMin = 0.06f, ScaleAmountMax = 0.14f, ColorRamp = grad, Emitting = true
+        };
+        root.AddChild(p);
+        Tween cleanup = p.CreateTween(); cleanup.TweenInterval(0.65);
+        cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+    }
+
     private static void SpawnAttackVfx(Node2D? root)
     {
         if (root == null || !GodotObject.IsInstanceValid(root)) return;
-        Texture2D? slashTex = EngineerTextureCache.Load("res://images/vfx/slash/slash_quick_two_tone.png")
-                           ?? EngineerTextureCache.Load("res://images/vfx/vfx_attack_slash/vfx_attack_slash_01.png");
-        if (slashTex != null)
-        {
-            var slash = new Sprite2D
-            {
-                Texture = slashTex, Material = AdditiveMaterial,
-                Position = new Vector2(115f, -15f), RotationDegrees = -28f,
-                Scale = new Vector2(0.45f, 0.45f), Modulate = new Color(1.0f, 0.72f, 0.96f, 0.95f)
-            };
-            root.AddChild(slash);
-            Tween st = slash.CreateTween();
-            st.TweenProperty(slash, "scale", new Vector2(1.12f, 0.98f), 0.11).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-            st.Parallel().TweenProperty(slash, "rotation_degrees", 42f, 0.16);
-            st.Parallel().TweenProperty(slash, "position", new Vector2(162f, 16f), 0.16);
-            st.TweenProperty(slash, "modulate:a", 0f, 0.12);
-            st.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(slash)) slash.QueueFree(); }));
-        }
         Texture2D? flareTex = EngineerTextureCache.Load("res://images/vfx/engineer/engineer_star_flare.png");
         if (flareTex != null)
         {

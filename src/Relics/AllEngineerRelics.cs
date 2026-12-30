@@ -251,18 +251,65 @@ public sealed class ClockworkEscapement : EngineerRelicModel
     }
 }
 
-// 9. Shop Relic: Whenever you Exhaust a card, add a Cog into your Discard Pile.
+// 9. Shop Relic: Every 3 cards you Exhaust, Upgrade a random card from your Discard Pile and return it to your Hand (or draw 1 card if empty).
 public sealed class SalvageMagnet : EngineerRelicModel
 {
+    private const int Threshold = 3;
+    private int _counter;
+
     public override RelicRarity Rarity => RelicRarity.Shop;
 
-    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
-        HoverTipFactory.FromCardWithCardHoverTips<Cog>().Concat(new[] { HoverTipFactory.FromKeyword(CardKeyword.Exhaust) });
+    public override bool ShowCounter => true;
+
+    public override int DisplayAmount => _counter;
+
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new CardsVar(1)
+    };
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromKeyword(CardKeyword.Exhaust)
+    };
+
+    public override Task BeforeCombatStart()
+    {
+        _counter = 0;
+        InvokeDisplayAmountChanged();
+        return Task.CompletedTask;
+    }
 
     public override async Task AfterCardExhausted(PlayerChoiceContext choiceContext, CardModel card, bool causedByEthereal)
     {
         if (card.Owner != Owner || Owner.Creature.CombatState == null) return;
-        Flash();
-        await EngineerHooks.CreateCogs(Owner, Owner.Creature.CombatState, PileType.Discard, 1);
+        if (!CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding) return;
+
+        _counter++;
+        if (_counter >= Threshold)
+        {
+            _counter = 0;
+            Flash();
+            var candidates = PileType.Discard.GetPile(Owner).Cards
+                .Where(c => c.Type != CardType.Status && c.Type != CardType.Curse && c.Type != CardType.Quest)
+                .ToList();
+            if (candidates.Count > 0)
+            {
+                CardModel? picked = Owner.RunState.Rng.CombatCardSelection.NextItem(candidates);
+                if (picked != null)
+                {
+                    if (picked.IsUpgradable)
+                    {
+                        await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
+                    }
+                    await CardPileCmd.Add(picked, PileType.Hand);
+                }
+            }
+            else
+            {
+                await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
+            }
+        }
+        InvokeDisplayAmountChanged();
     }
 }

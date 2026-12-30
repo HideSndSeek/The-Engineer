@@ -20,7 +20,7 @@
   "PRESSURE_VALVE.description": "Every [blue]3[/blue] times you spend [gold]Torque[/gold], gain {Energy:energyIcons()}.",
   "PRESSURE_VALVE.flavor": "Never waste a good hiss of steam when you can route it straight back to the boiler.",
   "PRESSURE_VALVE.title": "Pressure Valve",
-  "SALVAGE_MAGNET.description": "Whenever you [gold]Exhaust[/gold] a card, add a [gold]Cog[/gold] into your [gold]Discard Pile[/gold].",
+  "SALVAGE_MAGNET.description": "Every [blue]3[/blue] cards you [gold]Exhaust[/gold], [gold]Upgrade[/gold] [blue]{Cards}[/blue] random card from your [gold]Discard Pile[/gold] and return it to your [gold]Hand[/gold] (or draw [blue]{Cards}[/blue] card if none).",
   "SALVAGE_MAGNET.flavor": "Nothing in the Spire is truly trash if your magnet is strong enough.",
   "SALVAGE_MAGNET.title": "Salvage Magnet",
   "TENSION_SPRING.description": "At the start of your turn, if you have no [gold]Torque[/gold], gain [blue]{TorquePower}[/blue] [gold]Torque[/gold].",
