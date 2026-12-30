@@ -142,20 +142,19 @@ public sealed class PrecisionCut : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
 }
 
-// 5. Counterweight (REDESIGNED): 2E Attack. Gain 8 [11] Block. Deal 8 [11] damage. If this consumed Torque, your next card this turn costs 1 less [E].
+// 5. Counterweight (REDESIGNED): 2E Attack. Gain 7 [10] Block. Deal 7 [10] damage. If this consumed Torque, the next card you play this turn costs 0.
 public sealed class Counterweight : EngineerCardModel
 {
     public override bool GainsBlock => true;
     protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new BlockVar(8m, ValueProp.Move),
-        new DamageVar(8m, ValueProp.Move)
+        new BlockVar(7m, ValueProp.Move),
+        new DamageVar(7m, ValueProp.Move)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
-        HoverTipFactory.FromPower<TorquePower>(),
-        HoverTipFactory.ForEnergy(this)
+        HoverTipFactory.FromPower<TorquePower>()
     };
     public Counterweight() : base(2, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy) { }
 
@@ -227,7 +226,7 @@ public sealed class Discharge : EngineerCardModel, ITorqueMultiplier
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
         if (torque > 0 && CombatState != null)
         {
-            int splash = (torque * TorqueMultiplier + 1) / 2;
+            int splash = (torque * TorqueMultiplier) / 2;
             var others = CombatState.HittableEnemies.Where(e => e != cardPlay.Target).ToList();
             if (others.Count > 0 && splash > 0)
             {

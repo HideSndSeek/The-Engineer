@@ -96,7 +96,7 @@ public sealed class BulkheadPower : EngineerPowerModel
     }
 }
 
-// Counterweight: Your next card played this turn costs X less Energy.
+// Counterweight (REDESIGNED): Your next X card(s) played this turn cost 0 (modeled on vanilla FreeAttackPower / Swivel).
 public sealed class CounterweightPower : EngineerPowerModel
 {
     private sealed class Data
@@ -106,18 +106,21 @@ public sealed class CounterweightPower : EngineerPowerModel
 
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.ForEnergy(this) };
     protected override object InitInternalData() => new Data();
 
-    public override bool TryModifyEnergyCostInCombat(CardModel card, decimal originalCost, out decimal modifiedCost)
+    public override bool TryModifyEnergyCostInCombatLate(CardModel card, decimal originalCost, out decimal modifiedCost)
     {
-        if (card.Owner.Creature == Owner && !card.EnergyCost.CostsX && originalCost > 0m)
-        {
-            modifiedCost = Math.Max(0m, originalCost - Amount);
-            return true;
-        }
         modifiedCost = originalCost;
-        return false;
+        if (card.Owner.Creature != Owner || card.EnergyCost.CostsX)
+        {
+            return false;
+        }
+        if (card.Pile?.Type is not (PileType.Hand or PileType.Play))
+        {
+            return false;
+        }
+        modifiedCost = 0m;
+        return true;
     }
 
     public override Task BeforeCardPlayed(CardPlay cardPlay)
@@ -133,7 +136,7 @@ public sealed class CounterweightPower : EngineerPowerModel
     {
         if (cardPlay == null || !GetInternalData<Data>().SeenPlays.Remove(cardPlay)) return;
         Flash();
-        await PowerCmd.Remove(this);
+        await PowerCmd.Decrement(this);
     }
 
     public override async Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
@@ -317,34 +320,36 @@ public sealed class LubricationPower : EngineerPowerModel
     }
 }
 
-// Synchronized Gears (Multiplayer): Whenever you gain Torque, all allies gain X Torque.
+// Synchronized Gears (Multiplayer): Whenever you gain Torque, all allies gain an equal amount of Torque (per stack).
 public sealed class SynchronizedGearsPower : EngineerPowerModel
 {
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
 
-    private bool _propagating;
+    // Static re-entrancy guard prevents infinite feedback loops when 2+ Engineers both hold Synchronized Gears!
+    private static int _propagationDepth;
 
     public override async Task AfterPowerAmountChanged(PlayerChoiceContext choiceContext, PowerModel power, decimal amount, Creature? applier, CardModel? cardSource)
     {
-        if (_propagating || power is not TorquePower || power.Owner != Owner || amount <= 0m || CombatState == null) return;
-        _propagating = true;
+        if (_propagationDepth > 0 || power is not TorquePower || power.Owner != Owner || amount <= 0m || CombatState == null) return;
+        _propagationDepth++;
         try
         {
             var allies = CombatState.PlayerCreatures.Where(c => c != Owner && c.IsAlive).ToList();
             if (allies.Count > 0)
             {
                 Flash();
+                decimal shared = amount * Amount;
                 foreach (Creature ally in allies)
                 {
-                    await EngineerHooks.GainTorque(choiceContext, ally, Amount, Owner, null);
+                    await EngineerHooks.GainTorque(choiceContext, ally, shared, Owner, null);
                 }
             }
         }
         finally
         {
-            _propagating = false;
+            _propagationDepth--;
         }
     }
 }
@@ -424,22 +429,20 @@ public sealed class IronFortressPower : EngineerPowerModel, IEngineerUpgradeList
     }
 }
 
-// Production Surge: Whenever you create a card in combat, Upgrade it and gain X Block.
+// Master Reality (internal ID ProductionSurgePower): Whenever a card is created during combat, Upgrade it.
 public sealed class ProductionSurgePower : EngineerPowerModel
 {
     public override PowerType Type => PowerType.Buff;
-    public override PowerStackType StackType => PowerStackType.Counter;
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.Static(StaticHoverTip.Block) };
+    public override PowerStackType StackType => PowerStackType.Single;
 
     public override async Task AfterCardGeneratedForCombat(CardModel card, Player? creator)
     {
         if (card.Owner.Creature != Owner) return;
-        Flash();
         if (card.IsUpgradable)
         {
+            Flash();
             await EngineerHooks.UpgradeCardAsync(new BlockingPlayerChoiceContext(), card);
         }
-        await CreatureCmd.GainBlock(Owner, Amount, ValueProp.Unpowered, null);
     }
 }
 

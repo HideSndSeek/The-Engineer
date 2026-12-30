@@ -202,13 +202,13 @@ public sealed class Blueprint : EngineerCardModel
     }
 }
 
-// 17. Smelt (ENHANCED): 1E Skill. Exhaust up to 2 [3] cards in your Hand. For each card Exhausted, gain 2 [3] Torque and Upgrade a random card in your Hand.
+// 17. Smelt (STREAMLINED): 1E Skill. Exhaust up to 2 [3] cards in your Hand. For each card Exhausted, gain 3 [4] Torque.
 public sealed class Smelt : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new CardsVar(2),
-        new PowerVar<TorquePower>(2m)
+        new PowerVar<TorquePower>(3m)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
@@ -229,7 +229,6 @@ public sealed class Smelt : EngineerCardModel
         if (picked.Count > 0)
         {
             await EngineerHooks.GainTorque(choiceContext, Owner.Creature, picked.Count * DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
-            await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, picked.Count, exclude: this);
         }
     }
 
@@ -643,10 +642,10 @@ public sealed class PrecisionLathe : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars["PrecisionLathePower"].UpgradeValueBy(1m);
 }
 
-// 33. Quality Control: 1E Power. Whenever you play an Upgraded card, gain 1 [2] Block.
+// 33. Quality Control: 1E Power. Whenever you play an Upgraded card, gain 2 [3] Block.
 public sealed class QualityControl : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new PowerVar<QualityControlPower>(1m) };
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new PowerVar<QualityControlPower>(2m) };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.Static(StaticHoverTip.Block) };
     public QualityControl() : base(1, CardType.Power, CardRarity.Uncommon, TargetType.Self) { }
 
@@ -722,18 +721,17 @@ public sealed class Lubrication : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars["LubricationPower"].UpgradeValueBy(1m);
 }
 
-// 38. Synchronized Gears (MultiplayerOnly): 1E Power. Whenever you gain Torque, all allies gain 2 [3] Torque.
+// 38. Synchronized Gears (MultiplayerOnly): 1E [0E+] Power. Whenever you gain Torque, all allies gain an equal amount of Torque.
 public sealed class SynchronizedGears : EngineerCardModel
 {
     public override CardMultiplayerConstraint MultiplayerConstraint => CardMultiplayerConstraint.MultiplayerOnly;
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new PowerVar<SynchronizedGearsPower>(2m) };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public SynchronizedGears() : base(1, CardType.Power, CardRarity.Uncommon, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        await PowerCmd.Apply<SynchronizedGearsPower>(choiceContext, Owner.Creature, DynamicVars["SynchronizedGearsPower"].BaseValue, Owner.Creature, this);
+        await PowerCmd.Apply<SynchronizedGearsPower>(choiceContext, Owner.Creature, 1m, Owner.Creature, this);
     }
 
-    protected override void OnUpgrade() => DynamicVars["SynchronizedGearsPower"].UpgradeValueBy(1m);
+    protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);
 }

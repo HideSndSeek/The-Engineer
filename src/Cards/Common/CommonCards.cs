@@ -204,25 +204,30 @@ public sealed class HammerDown : EngineerCardModel
     }
 }
 
-// 7. Scrap Shot: 0E Attack. Deal 4 [6] damage. Add 1 Cog into your Discard Pile.
+// 7. Scrap Shot (REDESIGNED): 0E Attack. Deal 4 [6] damage + 1 [2] for each card in your Exhaust Pile.
 public sealed class ScrapShot : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(4m, ValueProp.Move),
-        new CardsVar(1)
+        new CalculationBaseVar(4m),
+        new ExtraDamageVar(1m),
+        new CalculatedDamageVar(ValueProp.Move).WithMultiplier((CardModel card, Creature? _) =>
+            card.Owner != null ? PileType.Exhaust.GetPile(card.Owner).Cards.Count : 0)
     };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>();
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromKeyword(CardKeyword.Exhaust) };
     public ScrapShot() : base(0, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
-        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
-        await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Discard, DynamicVars.Cards.IntValue);
+        await DamageCmd.Attack(DynamicVars.CalculatedDamage).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
+    protected override void OnUpgrade()
+    {
+        DynamicVars.CalculationBase.UpgradeValueBy(2m);
+        DynamicVars.ExtraDamage.UpgradeValueBy(1m);
+    }
 }
 
 // 8. Gear Grind: 1E Attack. Deal 5 [7] damage + 2 [3] per Upgraded card in your Hand.
@@ -275,29 +280,33 @@ public sealed class SparkPlug : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
 }
 
-// 10. Heavy Wrench: 2E Attack. Deal 12 [16] damage. Gain 3 [4] Torque.
+// 10. Heavy Wrench (REDESIGNED): 2E Attack. Deal 14 [18] damage. If this consumes Torque, also gain Block equal to the Torque spent.
 public sealed class HeavyWrench : EngineerCardModel
 {
+    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(12m, ValueProp.Move),
-        new PowerVar<TorquePower>(3m)
+        new DamageVar(14m, ValueProp.Move)
     };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromPower<TorquePower>(),
+        HoverTipFactory.Static(StaticHoverTip.Block)
+    };
     public HeavyWrench() : base(2, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        int torque = EngineerHooks.GetTorqueAmount(Owner.Creature);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
-        await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+        if (torque > 0)
+        {
+            await CreatureCmd.GainBlock(Owner.Creature, torque, ValueProp.Unpowered, null);
+        }
     }
 
-    protected override void OnUpgrade()
-    {
-        DynamicVars.Damage.UpgradeValueBy(4m);
-        DynamicVars["TorquePower"].UpgradeValueBy(1m);
-    }
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4m);
 }
 
 // 11. Quick Patch (REDESIGNED): 1E Attack. Deal 5 [7] damage. Gain 3 [4] Block + 2 [3] per other Upgraded card in your Hand.
