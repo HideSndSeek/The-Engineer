@@ -286,7 +286,7 @@ public sealed class PrototypeMortar : EngineerCardModel, IEngineerTorqueSpentLis
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public PrototypeMortar() : base(2, CardType.Attack, CardRarity.Uncommon, TargetType.AllEnemies) { }
 
-    public Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent)
+    public Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent, CardModel? cardSource, bool actuallyConsumed)
     {
         if (owner == Owner && Pile?.Type == PileType.Hand)
         {
@@ -363,8 +363,11 @@ public sealed class ReboundWrench : EngineerCardModel
         var exhaustedCogs = PileType.Exhaust.GetPile(Owner).Cards.Where(c => c is Cog).Take(DynamicVars.Cards.IntValue).ToList();
         foreach (CardModel cog in exhaustedCogs)
         {
-            if (cog.IsUpgradable) CardCmd.Upgrade(cog);
             await CardPileCmd.Add(cog, PileType.Hand);
+            if (cog.IsUpgradable)
+            {
+                await EngineerHooks.UpgradeCardAsync(choiceContext, cog);
+            }
         }
     }
 

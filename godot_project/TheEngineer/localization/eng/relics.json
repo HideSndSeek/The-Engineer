@@ -11,7 +11,7 @@
   "GREASE_CAN.description": "Whenever you play a [gold]Cog[/gold], gain [blue]{Block}[/blue] [gold]Block[/gold].",
   "GREASE_CAN.flavor": "A drop of black Spire-grease keeps gears quiet and blades sliding right off.",
   "GREASE_CAN.title": "Grease Can",
-  "MASTERWORK_WRENCH.description": "At the start of each combat, [gold]Upgrade[/gold] ALL cards in your [gold]Hand[/gold] and gain [blue]{TorquePower}[/blue] [gold]Torque[/gold].\nAt the start of your turn, gain [blue]{TurnTorque}[/blue] [gold]Torque[/gold].",
+  "MASTERWORK_WRENCH.description": "At the start of each combat, [gold]Upgrade[/gold] ALL cards in your [gold]Hand[/gold] and gain [blue]{TorquePower}[/blue] [gold]Torque[/gold].\nAt the start of each subsequent turn, gain [blue]{TurnTorque}[/blue] [gold]Torque[/gold].",
   "MASTERWORK_WRENCH.flavor": "Reforged by Orobas from the Spire's very first master key. Fits every bolt, living or otherwise.",
   "MASTERWORK_WRENCH.title": "Masterwork Wrench",
   "POCKET_WRENCH.description": "At the start of each combat, [gold]Upgrade[/gold] a random card in your [gold]Hand[/gold] and gain [blue]{TorquePower}[/blue] [gold]Torque[/gold].",

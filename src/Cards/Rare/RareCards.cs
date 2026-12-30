@@ -62,6 +62,7 @@ public sealed class WreckingBall : EngineerCardModel
 // 2. Hydraulic Press (REDESIGNED): 2E Attack. Deal 14 [18] damage. Gain 6 [9] Block (+2 per Torque spent) and Upgrade 1 [2] random card(s) in your Hand.
 public sealed class HydraulicPress : EngineerCardModel
 {
+    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(14m, ValueProp.Move),
@@ -88,7 +89,7 @@ public sealed class HydraulicPress : EngineerCardModel
         {
             await CreatureCmd.GainBlock(Owner.Creature, blk, ValueProp.Unpowered, null);
         }
-        EngineerHooks.UpgradeRandomCardsInHand(Owner, DynamicVars["Upgrades"].IntValue, exclude: this);
+        await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, DynamicVars["Upgrades"].IntValue, exclude: this);
     }
 
     protected override void OnUpgrade()
@@ -120,13 +121,12 @@ public sealed class PrototypeCannon : EngineerCardModel
         HoverTipFactory.FromCardWithCardHoverTips<Cog>().Concat(new[] { HoverTipFactory.FromKeyword(CardKeyword.Retain) });
     public PrototypeCannon() : base(2, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy) { }
 
-    public override Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         if (cardPlay.Card is Cog && cardPlay.Card.Owner == Owner && Pile?.Type == PileType.Hand && IsUpgradable)
         {
-            CardCmd.Upgrade(this);
+            await EngineerHooks.UpgradeCardAsync(choiceContext, this);
         }
-        return Task.CompletedTask;
     }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -265,13 +265,14 @@ public sealed class GyroSlash : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         int torque = EngineerHooks.GetTorqueAmount(Owner.Creature);
+        bool willConsume = EngineerHooks.WillConsumeTorque(Owner.Creature);
         if (CombatState != null)
         {
             EngineerCardVfx.PlayGyroSawSweep(Owner.Creature, CombatState.HittableEnemies);
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay)
                 .TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
         }
-        if (torque > 0)
+        if (torque > 0 && willConsume)
         {
             int refund = (torque + 1) / 2;
             await EngineerHooks.GainTorque(choiceContext, Owner.Creature, refund, Owner.Creature, this);
@@ -285,7 +286,7 @@ public sealed class GyroSlash : EngineerCardModel
 public sealed class SiegeEngine : EngineerCardModel
 {
     private bool IsFreeNow => Owner != null && CombatState != null &&
-        EngineerHooks.GetUpgradesThisCombat(CombatState, Owner) >= EnergyCost.GetWithModifiers(CostModifiers.Local);
+        EnergyCost.GetWithModifiers(CostModifiers.All) == 0;
 
     protected override bool ShouldGlowGoldInternal => IsFreeNow;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new DamageVar(26m, ValueProp.Move) };
@@ -306,7 +307,8 @@ public sealed class SiegeEngine : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
-        if (IsFreeNow && CombatState != null)
+        bool playedAtZero = cardPlay.Resources.EnergyValue == 0;
+        if (playedAtZero && CombatState != null)
         {
             EngineerCardVfx.PlayThermalBeam(Owner.Creature, CombatState.HittableEnemies, wide: true);
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
@@ -405,16 +407,15 @@ public sealed class MasterBlueprint : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         EngineerCardVfx.PlayOverclockSurge(Owner.Creature);
-        EngineerHooks.UpgradeAllCardsInHand(Owner, exclude: this);
-        int upgInHand = EngineerHooks.GetUpgradedCardsInHand(Owner, exclude: this);
+        // Snapshot the cards currently in Hand before any Overclock Engine draws triggered by upgrading!
+        var initialHand = PileType.Hand.GetPile(Owner).Cards.Where(c => c != this).ToList();
+        await EngineerHooks.UpgradeAllCardsInHandAsync(choiceContext, Owner, exclude: this);
+        int upgInHand = initialHand.Count(c => c.IsUpgraded && c.Pile?.Type == PileType.Hand);
         if (upgInHand > 0)
         {
             await EngineerHooks.GainTorque(choiceContext, Owner.Creature, upgInHand * DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
         }
-        for (int i = 0; i < DynamicVars.Cards.IntValue; i++)
-        {
-            await CardPileCmd.Draw(choiceContext, Owner);
-        }
+        await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
     }
 
     protected override void OnUpgrade()
@@ -453,7 +454,7 @@ public sealed class ReverseEngineer : EngineerCardModel
         else
         {
             await PowerCmd.Apply<VulnerablePower>(choiceContext, cardPlay.Target, DynamicVars.Vulnerable.BaseValue, Owner.Creature, this);
-            EngineerHooks.UpgradeAllCardsInHand(Owner, exclude: this);
+            await EngineerHooks.UpgradeAllCardsInHandAsync(choiceContext, Owner, exclude: this);
         }
     }
 
@@ -517,8 +518,11 @@ public sealed class ClockworkReset : EngineerCardModel
         var exhaustedCogs = PileType.Exhaust.GetPile(Owner).Cards.Where(c => c is Cog).Take(DynamicVars.Cards.IntValue).ToList();
         foreach (CardModel cog in exhaustedCogs)
         {
-            if (cog.IsUpgradable) CardCmd.Upgrade(cog);
             await CardPileCmd.Add(cog, PileType.Hand);
+            if (cog.IsUpgradable)
+            {
+                await EngineerHooks.UpgradeCardAsync(choiceContext, cog);
+            }
         }
     }
 
@@ -566,7 +570,10 @@ public sealed class Retrofit : EngineerCardModel
         CardModel? picked = (await CardSelectCmd.FromHand(choiceContext, Owner, prefs, null, this)).FirstOrDefault();
         if (picked != null)
         {
-            if (picked.IsUpgradable) CardCmd.Upgrade(picked);
+            if (picked.IsUpgradable)
+            {
+                await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
+            }
             picked.BaseReplayCount++;
         }
     }
@@ -588,11 +595,8 @@ public sealed class SupplyDrop : EngineerCardModel
         foreach (Creature ally in CombatState.PlayerCreatures.Where(c => c.IsAlive).ToList())
         {
             if (ally.Player == null) continue;
-            for (int i = 0; i < DynamicVars.Cards.IntValue; i++)
-            {
-                await CardPileCmd.Draw(choiceContext, ally.Player);
-            }
-            EngineerHooks.UpgradeAllCardsInHand(ally.Player, exclude: this);
+            await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, ally.Player);
+            await EngineerHooks.UpgradeAllCardsInHandAsync(choiceContext, ally.Player, exclude: this);
         }
     }
 
@@ -709,7 +713,7 @@ public sealed class Turbine : EngineerCardModel
         TurbinePower? p = await PowerCmd.Apply<TurbinePower>(choiceContext, Owner.Creature, 1m, Owner.Creature, this);
         if (p != null)
         {
-            p.Threshold = Math.Min(p.Threshold, DynamicVars["Threshold"].IntValue);
+            p.SetThreshold(Math.Min(p.Threshold, DynamicVars["Threshold"].IntValue));
         }
     }
 

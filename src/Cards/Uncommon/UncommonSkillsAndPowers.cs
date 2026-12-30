@@ -83,7 +83,7 @@ public sealed class Overhaul : EngineerCardModel
         {
             foreach (CardModel cog in Owner.PlayerCombatState.AllCards.Where(c => c is Cog && c.IsUpgradable).ToList())
             {
-                CardCmd.Upgrade(cog);
+                await EngineerHooks.UpgradeCardAsync(choiceContext, cog);
             }
         }
         int count = DynamicVars.Cards.IntValue;
@@ -91,11 +91,13 @@ public sealed class Overhaul : EngineerCardModel
         var picked = (await CardSelectCmd.FromHand(choiceContext, Owner, prefs, null, this)).ToList();
         foreach (CardModel card in picked)
         {
-            if (card.IsUpgradable) CardCmd.Upgrade(card);
+            if (card.IsUpgradable)
+            {
+                await EngineerHooks.UpgradeCardAsync(choiceContext, card);
+            }
             if (!card.EnergyCost.CostsX)
             {
-                int cur = card.EnergyCost.GetWithModifiers(CostModifiers.Local);
-                card.EnergyCost.SetThisTurnOrUntilPlayed(Math.Max(0, cur - 1));
+                card.EnergyCost.AddThisTurnOrUntilPlayed(-1);
             }
         }
     }
@@ -115,7 +117,7 @@ public sealed class Gearbox : EngineerCardModel, IEngineerTorqueSpentListener
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public Gearbox() : base(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self) { }
 
-    public Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent)
+    public Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent, CardModel? cardSource, bool actuallyConsumed)
     {
         if (owner == Owner && Pile?.Type == PileType.Hand)
         {
@@ -172,15 +174,22 @@ public sealed class Blueprint : EngineerCardModel
             var toUpgrade = (await CardSelectCmd.FromSimpleGrid(choiceContext, upgCandidates, Owner, upgPrefs)).ToList();
             foreach (CardModel c in toUpgrade)
             {
-                if (c.IsUpgradable) CardCmd.Upgrade(c);
+                if (c.IsUpgradable)
+                {
+                    await EngineerHooks.UpgradeCardAsync(choiceContext, c);
+                }
             }
         }
+
+        // Filter out any top cards already drawn into Hand (e.g. by Overclock Engine triggering on the upgrade above)
+        var remainingInDraw = topCards.Where(c => c.Pile?.Type == PileType.Draw).ToList();
+        if (remainingInDraw.Count == 0) return;
 
         // Use FromSimpleGrid (supports 1..N cards cleanly without FromChooseACardScreen's <3 cards ArgumentException!)
         var handPrompt = new LocString("cards", "BLUEPRINT.handSelectionPrompt");
         var handPrefs = new CardSelectorPrefs(handPrompt, 1) { Cancelable = false };
-        CardModel? pickedToHand = (await CardSelectCmd.FromSimpleGrid(choiceContext, topCards, Owner, handPrefs)).FirstOrDefault();
-        if (pickedToHand != null)
+        CardModel? pickedToHand = (await CardSelectCmd.FromSimpleGrid(choiceContext, remainingInDraw, Owner, handPrefs)).FirstOrDefault();
+        if (pickedToHand != null && pickedToHand.Pile?.Type == PileType.Draw)
         {
             await CardPileCmd.Add(pickedToHand, PileType.Hand);
         }
@@ -220,7 +229,7 @@ public sealed class Smelt : EngineerCardModel
         if (picked.Count > 0)
         {
             await EngineerHooks.GainTorque(choiceContext, Owner.Creature, picked.Count * DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
-            EngineerHooks.UpgradeRandomCardsInHand(Owner, picked.Count, exclude: this);
+            await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, picked.Count, exclude: this);
         }
     }
 
@@ -312,10 +321,7 @@ public sealed class Toolbelt : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        for (int i = 0; i < DynamicVars.Cards.IntValue; i++)
-        {
-            await CardPileCmd.Draw(choiceContext, Owner);
-        }
+        await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
         await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Hand, DynamicVars["Cogs"].IntValue);
     }
 
@@ -446,12 +452,9 @@ public sealed class Polish : EngineerCardModel
         {
             CardModel? picked = await CardSelectCmd.FromHandForUpgrade(choiceContext, Owner, this);
             if (picked == null) break;
-            CardCmd.Upgrade(picked);
+            await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
         }
-        for (int i = 0; i < DynamicVars.Cards.IntValue; i++)
-        {
-            await CardPileCmd.Draw(choiceContext, Owner);
-        }
+        await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
     }
 
     protected override void OnUpgrade() => DynamicVars["Upgrades"].UpgradeValueBy(1m);
@@ -503,9 +506,9 @@ public sealed class BackupGenerator : EngineerCardModel
     };
     public BackupGenerator() : base(0, CardType.Skill, CardRarity.Uncommon, TargetType.Self) { }
 
-    public override Task BeforeSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    public override Task AfterFlush(PlayerChoiceContext choiceContext, Player player, IReadOnlyCollection<CardModel> flushedCards, IReadOnlyCollection<CardModel> retainedCards)
     {
-        if (side == CombatSide.Player && Pile?.Type == PileType.Hand && ShouldRetainThisTurn)
+        if (player == Owner && retainedCards.Contains(this))
         {
             decimal inc = DynamicVars["Charge"].BaseValue;
             DynamicVars["TorquePower"].BaseValue += inc;
@@ -546,8 +549,8 @@ public sealed class FieldRepair : EngineerCardModel
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         if (cardPlay.Target.Player != null)
         {
-            if (IsUpgraded) EngineerHooks.UpgradeAllCardsInHand(cardPlay.Target.Player);
-            else EngineerHooks.UpgradeRandomCardsInHand(cardPlay.Target.Player, 2);
+            if (IsUpgraded) await EngineerHooks.UpgradeAllCardsInHandAsync(choiceContext, cardPlay.Target.Player);
+            else await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, cardPlay.Target.Player, 2);
         }
         await EngineerHooks.GainTorque(choiceContext, cardPlay.Target, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
     }

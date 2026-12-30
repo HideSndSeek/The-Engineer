@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
@@ -8,7 +9,9 @@ using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.ValueProps;
+using TheEngineer.Character;
 using TheEngineer.Core;
 
 namespace TheEngineer.Powers;
@@ -151,11 +154,13 @@ public sealed class TorquePower : EngineerPowerModel
         // Perpetual Engine and Overdrive prevent Torque consumption!
         bool perpetual = Owner.HasPower<PerpetualEnginePower>();
         bool overdrive = Owner.HasPower<OverdrivePower>();
+        bool actuallyConsumed = false;
         if (!perpetual && !overdrive)
         {
             int toRemove = System.Math.Min(spent, Amount);
             if (toRemove > 0)
             {
+                actuallyConsumed = true;
                 await PowerCmd.ModifyAmount(choiceContext, this, -toRemove, null, null);
             }
         }
@@ -167,13 +172,26 @@ public sealed class TorquePower : EngineerPowerModel
 
         if (Owner.Player != null)
         {
-            await EngineerHooks.NotifyTorqueSpent(choiceContext, Owner.Player, spent, cardPlay.Card);
+            await EngineerHooks.NotifyTorqueSpent(choiceContext, Owner.Player, spent, cardPlay.Card, actuallyConsumed);
         }
+    }
+
+    public override Task AfterPowerAmountChanged(PlayerChoiceContext choiceContext, PowerModel power, decimal amount, Creature? applier, CardModel? cardSource)
+    {
+        if (power == this && Owner?.Player?.Character is Engineer)
+        {
+            NCreatureVisuals? visuals = EngineerVisualsAnimator.GetCombatVisuals(Owner);
+            if (visuals != null)
+            {
+                EngineerVisualsAnimator.SetTorqueVisual(visuals, Amount);
+            }
+        }
+        return Task.CompletedTask;
     }
 
     public override Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
     {
-        if (side == CombatSide.Player)
+        if (participants.Contains(Owner))
         {
             // Defensive cleanup of any stale entries from interrupted card plays
             GetInternalData<Data>().ActivePlays.Clear();

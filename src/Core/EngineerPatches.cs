@@ -399,10 +399,12 @@ internal static class EngineerYummyCookieHelper
     internal static bool IsEngineerCookie(RelicModel relic)
     {
         if (relic is not YummyCookie cookie) return false;
-        if (cookie.Owner?.Character is Engineer) return true;
+        if (!cookie.IsCanonical && cookie.Owner != null)
+        {
+            return cookie.Owner.Character is Engineer;
+        }
         var cachedField = AccessTools.Field(typeof(YummyCookie), "_cachedRandomCharacter");
-        if (cachedField?.GetValue(cookie) is Engineer) return true;
-        return false;
+        return cachedField?.GetValue(null) is Engineer;
     }
 }
 
@@ -984,6 +986,10 @@ internal static class EngineerMerchantReadyPatch
 {
     private static bool Prefix(NMerchantCharacter __instance)
     {
+        if (__instance.Name != (StringName)"EngineerMerchant")
+        {
+            return true;
+        }
         if (__instance.GetChildCount() == 0)
         {
             return false;
@@ -1006,6 +1012,10 @@ internal static class EngineerMerchantPlayAnimPatch
 {
     private static bool Prefix(NMerchantCharacter __instance, string anim)
     {
+        if (__instance.Name != (StringName)"EngineerMerchant")
+        {
+            return true;
+        }
         if (__instance.GetChildCount() == 0)
         {
             return false;
@@ -1342,12 +1352,43 @@ internal static class EngineerCombatWonEpochPatch
         {
             return true;
         }
+        var progress = SaveManager.Instance.Progress;
+        ModelId charId = localPlayer.Character.Id;
         ModelId? encId = combatRoom.CombatState?.Encounter?.Id;
         if (encId != null)
         {
-            SaveManager.Instance.Progress.GetOrCreateEncounterStats(encId);
-            SaveManager.Instance.SaveProgressFile();
+            var encStats = progress.GetOrCreateEncounterStats(encId);
+            if (encStats.FightStats.All(f => f.Character != charId))
+            {
+                encStats.FightStats.Add(new MegaCrit.Sts2.Core.Saves.FightStats { Character = charId, Wins = 1, Losses = 0 });
+            }
+            else
+            {
+                encStats.IncrementWin(charId);
+            }
         }
+        var spawned = combatRoom.Encounter?.SpawnedEnemies;
+        if (spawned != null)
+        {
+            foreach (var enemy in spawned)
+            {
+                var enemyStats = progress.GetOrCreateEnemyStats(enemy.Id);
+                bool firstEver = enemyStats.FightStats.Count == 0;
+                if (enemyStats.FightStats.All(f => f.Character != charId))
+                {
+                    enemyStats.FightStats.Add(new MegaCrit.Sts2.Core.Saves.FightStats { Character = charId, Wins = 1, Losses = 0 });
+                    if (firstEver)
+                    {
+                        localPlayer.DiscoveredEnemies.Add(enemy.Id);
+                    }
+                }
+                else
+                {
+                    enemyStats.IncrementWin(charId);
+                }
+            }
+        }
+        SaveManager.Instance.SaveProgressFile();
         return false;
     }
 }

@@ -77,7 +77,7 @@ public sealed class PrototypeBolt : EngineerCardModel, IEngineerUpgradeListener
     };
     public PrototypeBolt() : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
-    public Task OnEngineerCardUpgradedInCombat(Player owner, CardModel upgradedCard)
+    public Task OnEngineerCardUpgradedInCombat(PlayerChoiceContext choiceContext, Player owner, CardModel upgradedCard)
     {
         if (owner == Owner)
         {
@@ -149,7 +149,7 @@ public sealed class FineTune : EngineerCardModel
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
-        int upgraded = EngineerHooks.UpgradeRandomCardsInHand(Owner, 1, exclude: this);
+        int upgraded = await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, 1, exclude: this);
         if (upgraded == 0)
         {
             await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
@@ -184,11 +184,15 @@ public sealed class HammerDown : EngineerCardModel
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         bool hadTorque = EngineerHooks.GetTorqueAmount(Owner.Creature) > 0;
+        bool willConsume = EngineerHooks.WillConsumeTorque(Owner.Creature);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
         if (hadTorque)
         {
             await PowerCmd.Apply<VulnerablePower>(choiceContext, cardPlay.Target, DynamicVars.Vulnerable.BaseValue, Owner.Creature, this);
-            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+            if (willConsume)
+            {
+                await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+            }
         }
     }
 
@@ -340,7 +344,7 @@ public sealed class IronPlating : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
-        int upg = EngineerHooks.UpgradeRandomCardsInHand(Owner, 1, exclude: this, predicate: c => c.Type == CardType.Skill);
+        int upg = await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, 1, exclude: this, predicate: c => c.Type == CardType.Skill);
         if (upg == 0)
         {
             await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
@@ -406,11 +410,8 @@ public sealed class Drafting : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        for (int i = 0; i < DynamicVars.Cards.IntValue; i++)
-        {
-            await CardPileCmd.Draw(choiceContext, Owner);
-        }
-        EngineerHooks.UpgradeRandomCardsInHand(Owner, DynamicVars["Upgrades"].IntValue, exclude: this);
+        await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
+        await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, DynamicVars["Upgrades"].IntValue, exclude: this);
     }
 
     protected override void OnUpgrade() => DynamicVars["Upgrades"].UpgradeValueBy(1m);
@@ -471,7 +472,7 @@ public sealed class Clamp : EngineerCardModel
             CardCmd.ApplySingleTurnRetain(picked);
             if (picked.IsUpgradable)
             {
-                CardCmd.Upgrade(picked);
+                await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
             }
         }
     }

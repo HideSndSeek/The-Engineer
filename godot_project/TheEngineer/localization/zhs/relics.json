@@ -11,7 +11,7 @@
   "GREASE_CAN.description": "每当你打出一张[gold]齿轮[/gold]，获得[blue]{Block}[/blue]点[gold]格挡[/gold]。",
   "GREASE_CAN.flavor": "一滴高塔黑机油，既能让齿轮悄无声息，也能让利刃滑开护甲。",
   "GREASE_CAN.title": "润滑油壶",
-  "MASTERWORK_WRENCH.description": "每场战斗开始时，[gold]升级[/gold][gold]手牌[/gold]中的所有牌并获得[blue]{TorquePower}[/blue]层[gold]扭矩[/gold]。\n在你的回合开始时，获得[blue]{TurnTorque}[/blue]层[gold]扭矩[/gold]。",
+  "MASTERWORK_WRENCH.description": "每场战斗开始时，[gold]升级[/gold][gold]手牌[/gold]中的所有牌并获得[blue]{TorquePower}[/blue]层[gold]扭矩[/gold]。\n从第2回合起，在你的回合开始时获得[blue]{TurnTorque}[/blue]层[gold]扭矩[/gold]。",
   "MASTERWORK_WRENCH.flavor": "欧罗巴斯用高塔最初的万能母钥重铸而成，无论死物活物皆可严丝合缝。",
   "MASTERWORK_WRENCH.title": "宗师扳手",
   "POCKET_WRENCH.description": "每场战斗开始时，随机[gold]升级[/gold][gold]手牌[/gold]中的一张牌，并获得[blue]{TorquePower}[/blue]层[gold]扭矩[/gold]。",

@@ -20,12 +20,12 @@ namespace TheEngineer.Core;
 
 public interface IEngineerUpgradeListener
 {
-    Task OnEngineerCardUpgradedInCombat(Player owner, CardModel upgradedCard);
+    Task OnEngineerCardUpgradedInCombat(PlayerChoiceContext choiceContext, Player owner, CardModel upgradedCard);
 }
 
 public interface IEngineerTorqueSpentListener
 {
-    Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent);
+    Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent, CardModel? cardSource, bool actuallyConsumed);
 }
 
 public sealed class EngineerCombatTracker
@@ -37,11 +37,11 @@ public sealed class EngineerCombatTracker
     public CardModel? LastTorqueSpentCard { get; set; }
     public int CurrentTurn { get; set; } = -1;
 
-    public void EnsureTurn(int roundNumber)
+    public void EnsureTurn(int turnNumber)
     {
-        if (CurrentTurn != roundNumber)
+        if (CurrentTurn != turnNumber)
         {
-            CurrentTurn = roundNumber;
+            CurrentTurn = turnNumber;
             TorqueSpentThisTurn = 0;
             PlayedUpgradedCardThisTurn = false;
             LastTorqueSpentCard = null;
@@ -51,7 +51,29 @@ public sealed class EngineerCombatTracker
 
 public static class EngineerHooks
 {
+    private sealed class SyncUpgradeQueue
+    {
+        public readonly Queue<(Player Owner, CardModel Card)> Pending = new();
+        public bool IsDraining;
+    }
+
     private static readonly ConditionalWeakTable<ICombatState, Dictionary<Player, EngineerCombatTracker>> Trackers = new();
+    private static readonly ConditionalWeakTable<ICombatState, SyncUpgradeQueue> SyncUpgradeQueues = new();
+
+    [ThreadStatic]
+    private static int _suppressSyncUpgradeHook;
+
+    public static int GetPlayerTurnNumber(ICombatState? combatState, Player? player)
+    {
+        return player?.PlayerCombatState?.TurnNumber ?? combatState?.RoundNumber ?? 0;
+    }
+
+    public static bool WillConsumeTorque(Creature? creature)
+    {
+        return creature != null
+            && !creature.HasPower<PerpetualEnginePower>()
+            && !creature.HasPower<OverdrivePower>();
+    }
 
     public static EngineerCombatTracker GetTracker(ICombatState? combatState, Player? player)
     {
@@ -65,7 +87,7 @@ public static class EngineerHooks
             tracker = new EngineerCombatTracker();
             dict[player] = tracker;
         }
-        tracker.EnsureTurn(combatState.RoundNumber);
+        tracker.EnsureTurn(GetPlayerTurnNumber(combatState, player));
         return tracker;
     }
 
@@ -187,6 +209,7 @@ public static class EngineerHooks
             CardModel cog = combatState.CreateCard<Cog>(owner);
             if (upgraded && cog.IsUpgradable)
             {
+                // Pre-upgraded generated cards are not yet in a combat pile (Pile == null) and must not trigger in-combat Upgrade hooks.
                 CardCmd.Upgrade(cog);
             }
             cogs.Add(cog);
@@ -215,37 +238,95 @@ public static class EngineerHooks
         return cogs;
     }
 
-    public static int UpgradeRandomCardsInHand(Player owner, int count, CardModel? exclude = null, Func<CardModel, bool>? predicate = null)
+    /// <summary>
+    /// Upgrades a card in combat and sequentially awaits all Engineer upgrade listeners using the active PlayerChoiceContext,
+    /// avoiding fire-and-forget races with multi-upgrade cards and selection prompts.
+    /// </summary>
+    public static async Task<bool> UpgradeCardAsync(PlayerChoiceContext choiceContext, CardModel card)
+    {
+        if (card == null || !card.IsUpgradable)
+        {
+            return false;
+        }
+        bool shouldDispatch = CombatManager.Instance.IsInProgress
+            && !CombatManager.Instance.IsEnding
+            && card.Pile != null
+            && card.Pile.Type.IsCombatPile();
+
+        _suppressSyncUpgradeHook++;
+        try
+        {
+            CardCmd.Upgrade(card);
+        }
+        finally
+        {
+            _suppressSyncUpgradeHook--;
+        }
+
+        if (shouldDispatch)
+        {
+            Player? owner = card.Owner;
+            ICombatState? combatState = card.CombatState ?? owner?.Creature?.CombatState;
+            if (owner != null && combatState != null)
+            {
+                GetTracker(combatState, owner).UpgradesThisCombat++;
+                await DispatchUpgradeListenersAsync(choiceContext, owner, combatState, card);
+            }
+        }
+        return true;
+    }
+
+    public static async Task<int> UpgradeRandomCardsInHandAsync(
+        PlayerChoiceContext choiceContext,
+        Player owner,
+        int count,
+        CardModel? exclude = null,
+        Func<CardModel, bool>? predicate = null)
     {
         var candidates = PileType.Hand.GetPile(owner).Cards
             .Where(c => c != exclude && c.IsUpgradable && (predicate == null || predicate(c)))
             .ToList();
-        int upgraded = 0;
+        var pickedList = new List<CardModel>(Math.Min(count, candidates.Count));
         for (int i = 0; i < count && candidates.Count > 0; i++)
         {
             CardModel? picked = owner.RunState.Rng.CombatCardSelection.NextItem(candidates);
             if (picked == null) break;
             candidates.Remove(picked);
-            CardCmd.Upgrade(picked);
-            upgraded++;
+            pickedList.Add(picked);
+        }
+        int upgraded = 0;
+        foreach (CardModel card in pickedList)
+        {
+            if (await UpgradeCardAsync(choiceContext, card))
+            {
+                upgraded++;
+            }
         }
         return upgraded;
     }
 
-    public static int UpgradeAllCardsInHand(Player owner, CardModel? exclude = null)
+    public static async Task<int> UpgradeAllCardsInHandAsync(PlayerChoiceContext choiceContext, Player owner, CardModel? exclude = null)
     {
         var candidates = PileType.Hand.GetPile(owner).Cards
             .Where(c => c != exclude && c.IsUpgradable)
             .ToList();
+        int upgraded = 0;
         foreach (CardModel card in candidates)
         {
-            CardCmd.Upgrade(card);
+            if (await UpgradeCardAsync(choiceContext, card))
+            {
+                upgraded++;
+            }
         }
-        return candidates.Count;
+        return upgraded;
     }
 
     public static void OnCardUpgradedInCombatSync(CardModel card)
     {
+        if (_suppressSyncUpgradeHook > 0)
+        {
+            return;
+        }
         if (!CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding)
         {
             return;
@@ -256,7 +337,9 @@ public static class EngineerHooks
         {
             return;
         }
-        if (card.Pile != null && card.Pile.Type == PileType.Deck)
+        // Only cards actually inside a combat pile (Hand/Draw/Discard/Exhaust/Play) count as in-combat upgrades.
+        // Excludes Deck upgrades and pre-upgraded generated/unchosen cards (Pile == null).
+        if (card.Pile == null || !card.Pile.Type.IsCombatPile())
         {
             return;
         }
@@ -264,10 +347,43 @@ public static class EngineerHooks
         var tracker = GetTracker(combatState, owner);
         tracker.UpgradesThisCombat++;
 
-        _ = DispatchUpgradeListenersAsync(owner, combatState, card);
+        // Serialize external synchronous CardCmd.Upgrade notifications through a per-combat FIFO queue.
+        SyncUpgradeQueue queue = SyncUpgradeQueues.GetOrCreateValue(combatState);
+        queue.Pending.Enqueue((owner, card));
+        if (!queue.IsDraining)
+        {
+            queue.IsDraining = true;
+            _ = DrainSyncUpgradeQueueAsync(combatState, queue);
+        }
     }
 
-    private static async Task DispatchUpgradeListenersAsync(Player owner, ICombatState combatState, CardModel card)
+    private static async Task DrainSyncUpgradeQueueAsync(ICombatState combatState, SyncUpgradeQueue queue)
+    {
+        try
+        {
+            var fallbackCtx = new BlockingPlayerChoiceContext();
+            while (queue.Pending.Count > 0)
+            {
+                var (owner, card) = queue.Pending.Dequeue();
+                if (!CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding)
+                {
+                    queue.Pending.Clear();
+                    break;
+                }
+                await DispatchUpgradeListenersAsync(fallbackCtx, owner, combatState, card);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"[TheEngineer] Error draining sync upgrade queue: {ex}");
+        }
+        finally
+        {
+            queue.IsDraining = false;
+        }
+    }
+
+    private static async Task DispatchUpgradeListenersAsync(PlayerChoiceContext choiceContext, Player owner, ICombatState combatState, CardModel card)
     {
         try
         {
@@ -275,14 +391,14 @@ public static class EngineerHooks
             {
                 if (power is IEngineerUpgradeListener listener)
                 {
-                    await listener.OnEngineerCardUpgradedInCombat(owner, card);
+                    await listener.OnEngineerCardUpgradedInCombat(choiceContext, owner, card);
                 }
             }
             foreach (RelicModel relic in owner.Relics.ToList())
             {
                 if (relic is IEngineerUpgradeListener listener)
                 {
-                    await listener.OnEngineerCardUpgradedInCombat(owner, card);
+                    await listener.OnEngineerCardUpgradedInCombat(choiceContext, owner, card);
                 }
             }
             if (owner.PlayerCombatState != null)
@@ -291,18 +407,23 @@ public static class EngineerHooks
                 {
                     if (combatCard is IEngineerUpgradeListener listener)
                     {
-                        await listener.OnEngineerCardUpgradedInCombat(owner, card);
+                        await listener.OnEngineerCardUpgradedInCombat(choiceContext, owner, card);
                     }
                 }
             }
         }
         catch (Exception ex)
         {
-            MegaCrit.Sts2.Core.Logging.Log.Error($"[TheEngineer] Error in upgrade listeners: {ex}");
+            Log.Error($"[TheEngineer] Error in upgrade listeners: {ex}");
         }
     }
 
-    public static async Task NotifyTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent, CardModel? cardSource = null)
+    public static async Task NotifyTorqueSpent(
+        PlayerChoiceContext choiceContext,
+        Player owner,
+        int amountSpent,
+        CardModel? cardSource = null,
+        bool actuallyConsumed = true)
     {
         if (amountSpent <= 0 || owner.Creature.CombatState == null)
         {
@@ -316,7 +437,7 @@ public static class EngineerHooks
         {
             if (power is IEngineerTorqueSpentListener listener)
             {
-                try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent); }
+                try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent, cardSource, actuallyConsumed); }
                 catch (Exception ex) { Log.Error($"[TheEngineer] Error in power TorqueSpent listener {power.GetType().Name}: {ex}"); }
             }
         }
@@ -324,7 +445,7 @@ public static class EngineerHooks
         {
             if (relic is IEngineerTorqueSpentListener listener)
             {
-                try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent); }
+                try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent, cardSource, actuallyConsumed); }
                 catch (Exception ex) { Log.Error($"[TheEngineer] Error in relic TorqueSpent listener {relic.GetType().Name}: {ex}"); }
             }
         }
@@ -334,7 +455,7 @@ public static class EngineerHooks
             {
                 if (combatCard is IEngineerTorqueSpentListener listener)
                 {
-                    try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent); }
+                    try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent, cardSource, actuallyConsumed); }
                     catch (Exception ex) { Log.Error($"[TheEngineer] Error in card TorqueSpent listener {combatCard.GetType().Name}: {ex}"); }
                 }
             }

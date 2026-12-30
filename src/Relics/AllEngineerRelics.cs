@@ -35,15 +35,15 @@ public sealed class PocketWrench : EngineerRelicModel
 
     public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
     {
-        if (player != Owner || Owner.Creature.CombatState?.RoundNumber != 1) return;
+        if (player != Owner || EngineerHooks.GetPlayerTurnNumber(Owner.Creature.CombatState, Owner) != 1) return;
         Flash();
-        EngineerHooks.UpgradeRandomCardsInHand(Owner, 1);
+        await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, 1);
         await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, null);
     }
 }
 
 // 2. Ancient Upgraded Starter Relic (Touch of Orobas):
-// At the start of each combat, Upgrade ALL cards in your Hand and gain 3 Torque. At the start of your turn, gain 2 Torque.
+// At the start of each combat, Upgrade ALL cards in your Hand and gain 3 Torque. At the start of each subsequent turn, gain 2 Torque.
 public sealed class MasterworkWrench : EngineerRelicModel
 {
     public override RelicRarity Rarity => RelicRarity.Ancient;
@@ -63,9 +63,9 @@ public sealed class MasterworkWrench : EngineerRelicModel
     {
         if (player != Owner || Owner.Creature.CombatState == null) return;
         Flash();
-        if (Owner.Creature.CombatState.RoundNumber == 1)
+        if (EngineerHooks.GetPlayerTurnNumber(Owner.Creature.CombatState, Owner) == 1)
         {
-            EngineerHooks.UpgradeAllCardsInHand(Owner);
+            await EngineerHooks.UpgradeAllCardsInHandAsync(choiceContext, Owner);
             await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, null);
         }
         else
@@ -136,7 +136,7 @@ public sealed class BlueprintTube : EngineerRelicModel
 
     public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
     {
-        if (player != Owner || Owner.Creature.CombatState?.RoundNumber != 1) return;
+        if (player != Owner || EngineerHooks.GetPlayerTurnNumber(Owner.Creature.CombatState, Owner) != 1) return;
         Flash();
         await EngineerHooks.CreateCogs(Owner, Owner.Creature.CombatState, PileType.Hand, DynamicVars.Cards.IntValue);
     }
@@ -172,7 +172,7 @@ public sealed class PressureValve : EngineerRelicModel, IEngineerTorqueSpentList
         return Task.CompletedTask;
     }
 
-    public async Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent)
+    public async Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent, CardModel? cardSource, bool actuallyConsumed)
     {
         if (owner != Owner || Owner.Creature.CombatState == null) return;
         _counter++;
@@ -196,12 +196,13 @@ public sealed class AnvilStamp : EngineerRelicModel, IEngineerUpgradeListener
         new DamageVar(3m, ValueProp.Unpowered)
     };
 
-    public async Task OnEngineerCardUpgradedInCombat(Player owner, CardModel upgradedCard)
+    public async Task OnEngineerCardUpgradedInCombat(PlayerChoiceContext choiceContext, Player owner, CardModel upgradedCard)
     {
         if (owner != Owner || Owner.Creature.CombatState == null) return;
-        if (!Owner.Creature.CombatState.HittableEnemies.Any()) return;
+        var targets = Owner.Creature.CombatState.HittableEnemies.ToList();
+        if (targets.Count == 0) return;
         Flash();
-        await CreatureCmd.Damage(new ThrowingPlayerChoiceContext(), Owner.Creature.CombatState.HittableEnemies, DynamicVars.Damage.BaseValue, ValueProp.Unpowered, Owner.Creature);
+        await CreatureCmd.Damage(choiceContext, targets, DynamicVars.Damage.BaseValue, ValueProp.Unpowered, Owner.Creature);
     }
 }
 
@@ -244,10 +245,7 @@ public sealed class ClockworkEscapement : EngineerRelicModel
             _counter = 0;
             Flash();
             await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, null);
-            for (int i = 0; i < DynamicVars.Cards.IntValue; i++)
-            {
-                await CardPileCmd.Draw(choiceContext, Owner);
-            }
+            await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
         }
         InvokeDisplayAmountChanged();
     }

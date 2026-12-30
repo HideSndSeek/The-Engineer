@@ -90,7 +90,7 @@ public sealed class Calibrate : EngineerCardModel
         CardModel? picked = await CardSelectCmd.FromHandForUpgrade(choiceContext, Owner, this);
         if (picked != null)
         {
-            CardCmd.Upgrade(picked);
+            await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
         }
         await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
     }
@@ -174,7 +174,21 @@ public sealed class PerpetualEngine : EngineerCardModel
     {
         EngineerCardVfx.PlayCelestialMandala(Owner.Creature, grand: true);
         await CreatureCmd.TriggerAnim(Owner.Creature, "PowerUp", Owner.Character.PowerUpAnimDelay);
-        await PowerCmd.Apply<PerpetualEnginePower>(choiceContext, Owner.Creature, DynamicVars["PerpetualEnginePower"].BaseValue, Owner.Creature, this);
+        decimal newDrain = DynamicVars["PerpetualEnginePower"].BaseValue;
+        PerpetualEnginePower? existing = Owner.Creature.GetPower<PerpetualEnginePower>();
+        if (existing != null)
+        {
+            existing.FlashExternal();
+            int targetDrain = System.Math.Min(existing.Amount, (int)newDrain);
+            if (targetDrain < existing.Amount)
+            {
+                await PowerCmd.ModifyAmount(choiceContext, existing, targetDrain - existing.Amount, Owner.Creature, this);
+            }
+        }
+        else
+        {
+            await PowerCmd.Apply<PerpetualEnginePower>(choiceContext, Owner.Creature, newDrain, Owner.Creature, this);
+        }
     }
 
     protected override void OnUpgrade() => DynamicVars["PerpetualEnginePower"].UpgradeValueBy(-1m);

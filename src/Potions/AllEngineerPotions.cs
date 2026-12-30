@@ -66,7 +66,7 @@ public sealed class TinkersFlask : EngineerPotionModel
             EngineerCardVfx.PlayOverclockSurge(Owner.Creature);
             if (picked.IsUpgradable)
             {
-                CardCmd.Upgrade(picked);
+                await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
             }
             int copies = DynamicVars.Cards.IntValue;
             for (int i = 0; i < copies; i++)
