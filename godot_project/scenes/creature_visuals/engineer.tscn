@@ -353,8 +353,8 @@ position = Vector2(0, -155)
 [node name="WrenchSlash" type="Sprite2D" parent="VfxAnchor"]
 visible = false
 material = SubResource("ShaderMat_slash")
-position = Vector2(88, -18)
-scale = Vector2(0.72, 0.72)
+position = Vector2(176, 10)
+scale = Vector2(0.78, 0.78)
 texture = ExtResource("28_slash_tex")
 
 [node name="Bounds" type="Control" parent="."]

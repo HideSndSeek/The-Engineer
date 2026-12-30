@@ -1740,8 +1740,8 @@ public static class EngineerVisualsAnimator
             st.SlashTween.Kill();
         }
         st.WrenchSlash.Visible = true;
-        st.WrenchSlash.Scale = new Vector2(0.72f * st.FacingSign, 0.72f);
-        st.WrenchSlash.Position = new Vector2(88f * st.FacingSign, -18f);
+        st.WrenchSlash.Scale = new Vector2(0.78f * st.FacingSign, 0.78f);
+        st.WrenchSlash.Position = new Vector2(176f * st.FacingSign, 10f);
         st.WrenchSlashMat.SetShaderParameter("progress", 0.0f);
 
         Tween tw = st.WrenchSlash.CreateTween();
