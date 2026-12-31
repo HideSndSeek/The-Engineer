@@ -385,9 +385,11 @@ internal static class EngineerGlobalAfterCardPlayedPatch
             return;
         }
         var tracker = EngineerHooks.GetTracker(combatState, owner);
+        tracker.CardsPlayedThisTurn++;
         if (card is Cog)
         {
             tracker.CogsPlayedThisCombat++;
+            tracker.PlayedCogThisTurn = true;
         }
         if (EngineerCardPlaySnapshot.ConsumeWasUpgraded(cardPlay!, card.IsUpgraded))
         {

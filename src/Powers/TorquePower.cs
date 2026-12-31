@@ -182,11 +182,22 @@ public sealed class TorquePower : EngineerPowerModel
             return;
         }
 
-        // Perpetual Engine and Overdrive prevent Torque consumption!
+        // Perpetual Engine, Overdrive, and Pressure Lock prevent Torque consumption!
         bool perpetual = Owner.HasPower<PerpetualEnginePower>();
         bool overdrive = Owner.HasPower<OverdrivePower>();
+        PressureLockPower? pressureLock = Owner.GetPower<PressureLockPower>();
         bool actuallyConsumed = false;
-        if (!perpetual && !overdrive)
+        if (perpetual || overdrive)
+        {
+            Owner.GetPower<PerpetualEnginePower>()?.FlashExternal();
+            Owner.GetPower<OverdrivePower>()?.FlashExternal();
+        }
+        else if (pressureLock != null && pressureLock.Amount > 0)
+        {
+            pressureLock.FlashExternal();
+            await PowerCmd.Decrement(pressureLock);
+        }
+        else
         {
             int toRemove = System.Math.Min(spent, Amount);
             if (toRemove <= 0)
@@ -197,11 +208,6 @@ public sealed class TorquePower : EngineerPowerModel
             actuallyConsumed = true;
             spent = toRemove;
             await PowerCmd.ModifyAmount(choiceContext, this, -toRemove, null, null);
-        }
-        else
-        {
-            Owner.GetPower<PerpetualEnginePower>()?.FlashExternal();
-            Owner.GetPower<OverdrivePower>()?.FlashExternal();
         }
 
         if (Owner.Player != null)

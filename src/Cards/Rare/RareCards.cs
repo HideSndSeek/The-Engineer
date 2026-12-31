@@ -581,10 +581,15 @@ public sealed class Retrofit : EngineerCardModel, ITorqueExemptCard
                 {
                     await PowerCmd.ModifyAmount(choiceContext, tp, -req, Owner.Creature, this);
                 }
-                else
+                else if (Owner.Creature.HasPower<PerpetualEnginePower>() || Owner.Creature.HasPower<OverdrivePower>())
                 {
                     Owner.Creature.GetPower<PerpetualEnginePower>()?.FlashExternal();
                     Owner.Creature.GetPower<OverdrivePower>()?.FlashExternal();
+                }
+                else if (Owner.Creature.GetPower<PressureLockPower>() is PressureLockPower pl && pl.Amount > 0)
+                {
+                    pl.FlashExternal();
+                    await PowerCmd.Decrement(pl);
                 }
                 picked.BaseReplayCount++;
                 await EngineerHooks.NotifyTorqueSpent(choiceContext, Owner, req, this, actuallyConsumed: willConsume);

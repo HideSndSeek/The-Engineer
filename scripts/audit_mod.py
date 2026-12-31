@@ -150,7 +150,7 @@ for cls, body in cards.items():
     if "new CalculatedBlockVar(" in body: declared.add("CalculatedBlock")
     for m in re.finditer(r'new PowerVar<(\w+)>\(', body):
         declared.add(m.group(1))
-    for m in re.finditer(r'new (?:DynamicVar|CalculatedHitCountVar|CardsVar|BlockVar|DamageVar|EnergyVar|IntVar)\("(\w+)"', body):
+    for m in re.finditer(r'new (?:DynamicVar|CalculatedVar|CalculatedHitCountVar|CardsVar|BlockVar|DamageVar|EnergyVar|IntVar)\("(\w+)"', body):
         declared.add(m.group(1))
     missing_vars = refs - declared
     if missing_vars:

@@ -135,33 +135,30 @@ public sealed class ShrapnelBlast : EngineerCardModel
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2m);
 }
 
-// 5. Fine Tune (ENHANCED): 1E Attack. Deal 7 [9] damage. Upgrade a random card in your Hand; if none can be Upgraded, gain 3 [4] Torque.
+// 5. Fine Tune (STREAMLINED): 1E Attack. Deal 7 [10] damage. Upgrade a card in your Hand.
 public sealed class FineTune : EngineerCardModel
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DamageVar(7m, ValueProp.Move),
-        new PowerVar<TorquePower>(3m)
+        new DamageVar(7m, ValueProp.Move)
     };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public FineTune() : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_blunt").Execute(choiceContext);
-        int upgraded = await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, 1, exclude: this);
-        if (upgraded == 0)
+        if (PileType.Hand.GetPile(Owner).Cards.Any(c => c != this && c.IsUpgradable))
         {
-            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+            CardModel? picked = await CardSelectCmd.FromHandForUpgrade(choiceContext, Owner, this);
+            if (picked != null)
+            {
+                await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
+            }
         }
     }
 
-    protected override void OnUpgrade()
-    {
-        DynamicVars.Damage.UpgradeValueBy(2m);
-        DynamicVars["TorquePower"].UpgradeValueBy(1m);
-    }
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3m);
 }
 
 // 6. Hammer Down (REDESIGNED): 2E Attack. Deal 11 [14] damage. If this consumed Torque, apply 2 [3] Vulnerable and regain 2 [3] Torque.
@@ -349,57 +346,56 @@ public sealed class QuickPatch : EngineerCardModel
     }
 }
 
-// 12. Iron Plating (REDESIGNED): 1E Skill. Gain 7 [9] Block. Upgrade a random Skill in your Hand (if none, gain 2 [3] Torque).
+// 12. Iron Plating (REDESIGNED): 1E Skill. Gain 7 [9] Block. If you played a Cog this turn, gain 4 [6] additional Block.
 public sealed class IronPlating : EngineerCardModel
 {
     public override bool GainsBlock => true;
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.HasPlayedCogThisTurn(CombatState, Owner);
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new BlockVar(7m, ValueProp.Move),
-        new PowerVar<TorquePower>(2m)
+        new DynamicVar("BonusBlock", 4m)
     };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<Cog>();
     public IronPlating() : base(1, CardType.Skill, CardRarity.Common, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
-        int upg = await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, 1, exclude: this, predicate: c => c.Type == CardType.Skill);
-        if (upg == 0)
-        {
-            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
-        }
+        bool playedCog = EngineerHooks.HasPlayedCogThisTurn(CombatState, Owner);
+        decimal baseBlock = DynamicVars.Block.BaseValue + (playedCog ? DynamicVars["BonusBlock"].BaseValue : 0m);
+        await CreatureCmd.GainBlock(Owner.Creature, baseBlock, ValueProp.Move, cardPlay);
     }
 
     protected override void OnUpgrade()
     {
         DynamicVars.Block.UpgradeValueBy(2m);
-        DynamicVars["TorquePower"].UpgradeValueBy(1m);
+        DynamicVars["BonusBlock"].UpgradeValueBy(2m);
     }
 }
 
-// 13. Wind Up: 1E Skill. Gain 5 [7] Block. Gain 2 [3] Torque.
+// 13. Wind Up (REDESIGNED): 1E Skill. Gain 2 [3] Torque, plus 1 [2] additional Torque for each card played this turn.
 public sealed class WindUp : EngineerCardModel
 {
-    public override bool GainsBlock => true;
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.GetCardsPlayedThisTurn(CombatState, Owner) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new BlockVar(5m, ValueProp.Move),
-        new PowerVar<TorquePower>(2m)
+        new CalculationBaseVar(2m),
+        new CalculationExtraVar(1m),
+        new CalculatedVar("CalculatedTorque").WithMultiplier((CardModel card, Creature? _) => EngineerHooks.GetCardsPlayedThisTurn(card.CombatState, EngineerHooks.GetSafeOwner(card)))
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
     public WindUp() : base(1, CardType.Skill, CardRarity.Common, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
-        await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+        decimal torque = ((CalculatedVar)DynamicVars["CalculatedTorque"]).Calculate(cardPlay.Target);
+        await EngineerHooks.GainTorque(choiceContext, Owner.Creature, torque, Owner.Creature, this);
     }
 
     protected override void OnUpgrade()
     {
-        DynamicVars.Block.UpgradeValueBy(2m);
-        DynamicVars["TorquePower"].UpgradeValueBy(1m);
+        DynamicVars.CalculationBase.UpgradeValueBy(1m);
+        DynamicVars.CalculationExtra.UpgradeValueBy(1m);
     }
 }
 

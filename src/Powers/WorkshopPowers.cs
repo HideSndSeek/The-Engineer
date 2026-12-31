@@ -72,6 +72,22 @@ public sealed class OverdrivePower : EngineerPowerModel
     }
 }
 
+// Pressure Lock: The next X time(s) you trigger Torque this turn, Torque is not consumed.
+public sealed class PressureLockPower : EngineerPowerModel
+{
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Counter;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
+
+    public override async Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (participants.Contains(Owner))
+        {
+            await PowerCmd.Remove(this);
+        }
+    }
+}
+
 // Bulkhead: At the start of your next turn, gain Torque equal to half of your remaining Block (rounded up, up to X).
 public sealed class BulkheadPower : EngineerPowerModel
 {

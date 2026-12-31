@@ -413,28 +413,33 @@ public sealed class Teardown : EngineerCardModel
     }
 }
 
-// 23. Pressure Lock: 1E Skill. Gain 6 [8] Block. Next turn, gain 3 [4] Torque.
-public sealed class PressureLock : EngineerCardModel
+// 23. Pressure Lock (REDESIGNED): 1E Skill. Gain 7 [10] Block without consuming Torque. The next 1 [2] time(s) you trigger Torque this turn, it is not consumed.
+public sealed class PressureLock : EngineerCardModel, ITorqueExemptCard
 {
     public override bool GainsBlock => true;
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new BlockVar(6m, ValueProp.Move),
-        new PowerVar<TorquePower>(3m)
+        new BlockVar(7m, ValueProp.Move),
+        new PowerVar<PressureLockPower>(1m)
     };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromPower<TorquePower>(),
+        HoverTipFactory.FromPower<PressureLockPower>()
+    };
     public PressureLock() : base(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
-        await PowerCmd.Apply<NextTurnTorquePower>(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+        await PowerCmd.Apply<PressureLockPower>(choiceContext, Owner.Creature, DynamicVars["PressureLockPower"].BaseValue, Owner.Creature, this);
     }
 
     protected override void OnUpgrade()
     {
-        DynamicVars.Block.UpgradeValueBy(2m);
-        DynamicVars["TorquePower"].UpgradeValueBy(1m);
+        DynamicVars.Block.UpgradeValueBy(3m);
+        DynamicVars["PressureLockPower"].UpgradeValueBy(1m);
     }
 }
 

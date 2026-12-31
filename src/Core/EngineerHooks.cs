@@ -33,7 +33,9 @@ public sealed class EngineerCombatTracker
 {
     public int UpgradesThisCombat { get; set; }
     public int CogsPlayedThisCombat { get; set; }
+    public int CardsPlayedThisTurn { get; set; }
     public int TorqueSpentThisTurn { get; set; }
+    public bool PlayedCogThisTurn { get; set; }
     public bool PlayedUpgradedCardThisTurn { get; set; }
     public bool ExhaustedCardThisTurn { get; set; }
     public CardModel? LastTorqueSpentCard { get; set; }
@@ -44,7 +46,9 @@ public sealed class EngineerCombatTracker
         if (CurrentTurn != turnNumber)
         {
             CurrentTurn = turnNumber;
+            CardsPlayedThisTurn = 0;
             TorqueSpentThisTurn = 0;
+            PlayedCogThisTurn = false;
             PlayedUpgradedCardThisTurn = false;
             ExhaustedCardThisTurn = false;
             LastTorqueSpentCard = null;
@@ -75,7 +79,8 @@ public static class EngineerHooks
     {
         return creature != null
             && !creature.HasPower<PerpetualEnginePower>()
-            && !creature.HasPower<OverdrivePower>();
+            && !creature.HasPower<OverdrivePower>()
+            && !creature.HasPower<PressureLockPower>();
     }
 
     public static EngineerCombatTracker GetTracker(ICombatState? combatState, Player? player)
@@ -102,6 +107,16 @@ public static class EngineerHooks
     public static int GetCogsPlayedThisCombat(ICombatState? combatState, Player? player)
     {
         return GetTracker(combatState, player).CogsPlayedThisCombat;
+    }
+
+    public static bool HasPlayedCogThisTurn(ICombatState? combatState, Player? player)
+    {
+        return GetTracker(combatState, player).PlayedCogThisTurn;
+    }
+
+    public static int GetCardsPlayedThisTurn(ICombatState? combatState, Player? player)
+    {
+        return GetTracker(combatState, player).CardsPlayedThisTurn;
     }
 
     public static bool HasPlayedUpgradedCardThisTurn(ICombatState? combatState, Player? player)
