@@ -41,7 +41,7 @@ CANVAS_SIZE = 1024
 POSE_SPECS: Dict[str, Tuple[str, int]] = {
     # Rest Site dedicated curled-up catgirl campfire poses (lower compact silhouette beside the fire, keeping 1:1 head scale!)
     "eng_rest_seated.png": ("images/characters/engineer/rest_site/eng_rest_seated.png", 540),
-    "eng_rest_sleep.png": ("images/characters/engineer/rest_site/eng_rest_sleep.png", 460),
+    "eng_rest_sleep.png": ("images/characters/engineer/rest_site/eng_rest_sleep.png", 350),
     "eng_rest_poke.png": ("images/characters/engineer/rest_site/eng_rest_poke.png", 570),
     # 3-frame Death collapse (gradually drops height while preserving head/body scale!)
     "eng_pose_death_1.png": ("images/characters/engineer/poses/eng_pose_death_1.png", 610),
@@ -337,6 +337,14 @@ def main() -> None:
                 ensure_godot_import(d_rel)
                 installed[d_name] = d_im
                 print(f"[DERIVED]   {d_rel}")
+        elif fname in ("eng_rest_sleep.png", "eng_rest_poke.png"):
+            _, rim = derive_rest_site_shadow_and_rim(canon)
+            rim_name = fname.replace(".png", "_rim_mask.png")
+            d_rel = f"images/characters/engineer/rest_site/{rim_name}"
+            rim.save(os.path.join(GPROJ, d_rel))
+            ensure_godot_import(d_rel)
+            installed[rim_name] = rim
+            print(f"[DERIVED]   {d_rel}")
 
     if args.qa_out and installed:
         render_qa_sheet(installed, args.qa_out)

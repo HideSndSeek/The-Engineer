@@ -101,6 +101,9 @@ public static class EngineerVisualsAnimator
         public Texture2D? RestSeatedPose;
         public Texture2D? RestSleepPose;
         public Texture2D? RestPokePose;
+        public Texture2D? RestSeatedRimMask;
+        public Texture2D? RestSleepRimMask;
+        public Texture2D? RestPokeRimMask;
         public Texture2D? MerchantIdlePose;
 
         public Node2D? TorqueAura;
@@ -586,8 +589,11 @@ public static class EngineerVisualsAnimator
 
             if (isRestSite)
             {
-                Texture2D? seatRimTex = TryLoadDedicatedPose("res://images/characters/engineer/rest_site/eng_rest_rim_mask.png");
-                if (seatRimTex != null)
+                st.RestSeatedRimMask = TryLoadDedicatedPose("res://images/characters/engineer/rest_site/eng_rest_rim_mask.png");
+                st.RestSleepRimMask = TryLoadDedicatedPose("res://images/characters/engineer/rest_site/eng_rest_sleep_rim_mask.png");
+                st.RestPokeRimMask = TryLoadDedicatedPose("res://images/characters/engineer/rest_site/eng_rest_poke_rim_mask.png");
+                Texture2D? initialRim = st.RestSeatedRimMask ?? st.RestSleepRimMask ?? st.RestPokeRimMask;
+                if (initialRim != null)
                 {
                     st.SeatedRimSprite = new Sprite2D
                     {
@@ -597,7 +603,7 @@ public static class EngineerVisualsAnimator
                         TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic,
                         Position = Vector2.Zero
                     };
-                    ConfigureBottomAnchoredPose(st.SeatedRimSprite, seatRimTex);
+                    ConfigureBottomAnchoredPose(st.SeatedRimSprite, initialRim);
                     rigRoot.AddChild(st.SeatedRimSprite);
                 }
             }
@@ -1430,10 +1436,21 @@ public static class EngineerVisualsAnimator
                 }
                 if (st.SeatedRimSprite != null && GodotObject.IsInstanceValid(st.SeatedRimSprite))
                 {
-                    float flick = 0.78f + 0.14f * Mathf.Sin(t * 5.2f) + 0.08f * Mathf.Sin(t * 9.3f + 1.4f);
-                    st.SeatedRimSprite.Visible = st.CurrentCampfireGlow > 0.02f;
-                    st.SeatedRimSprite.RotationDegrees = st.PoseOverlay.RotationDegrees;
-                    st.SeatedRimSprite.Modulate = new Color(1.0f, 0.68f, 0.38f, st.CurrentCampfireGlow * 0.68f * flick);
+                    Texture2D? matchedRim = dedicatedPose == st.RestSleepPose
+                        ? st.RestSleepRimMask
+                        : (dedicatedPose == st.RestPokePose ? (st.RestPokeRimMask ?? st.RestSeatedRimMask) : st.RestSeatedRimMask);
+                    if (matchedRim != null && st.CurrentCampfireGlow > 0.02f)
+                    {
+                        ConfigureBottomAnchoredPose(st.SeatedRimSprite, matchedRim);
+                        float flick = 0.78f + 0.14f * Mathf.Sin(t * 5.2f) + 0.08f * Mathf.Sin(t * 9.3f + 1.4f);
+                        st.SeatedRimSprite.Visible = true;
+                        st.SeatedRimSprite.RotationDegrees = st.PoseOverlay.RotationDegrees;
+                        st.SeatedRimSprite.Modulate = new Color(1.0f, 0.68f, 0.38f, st.CurrentCampfireGlow * 0.68f * flick);
+                    }
+                    else
+                    {
+                        st.SeatedRimSprite.Visible = false;
+                    }
                 }
             }
             else if (isFallenPose)
@@ -1975,9 +1992,10 @@ public static class EngineerVisualsAnimator
         if (st.VfxRoot == null || !GodotObject.IsInstanceValid(st.VfxRoot) || !st.VfxRoot.IsInsideTree()) return;
         Texture2D? tex = EngineerTextureCache.Load("res://images/vfx/engineer/eng_vfx_zzz.png");
         if (tex == null) return;
+        bool donutSleepActive = st.Context == RigContext.RestSite && st.RestSleepPose != null;
         bool curledPoseActive = st.Context == RigContext.RestSite && st.RestSeatedPose != null;
-        float startY = curledPoseActive ? -112f : -165f;
-        float endY = curledPoseActive ? -202f : -260f;
+        float startY = donutSleepActive ? -78f : (curledPoseActive ? -112f : -165f);
+        float endY = donutSleepActive ? -168f : (curledPoseActive ? -202f : -260f);
         var z = new Sprite2D
         {
             Texture = tex,
