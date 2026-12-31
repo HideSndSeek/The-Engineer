@@ -4,7 +4,7 @@
 
 Take the initials of all 6 vanilla playable characters — **F**ool, **R**egent, **I**ronclad, **N**ecrobinder, **D**efect, **S**ilent — add **E**, and you spell **FRIENDS**. Meet **The Engineer（工程师）**, a banished Spirewright returning to dismantle the Spire she helped forge.
 
-> **Credit / 说明**：本 Mod 的所有开发工作（机制设计、代码实现、美术资源、动画制作与中英双语本地化等）均由 **Gemini Neon** 完成。
+> **Credit / 说明**：本 Mod 的所有开发工作（机制设计、代码实现、美术资源、动画制作与中英双语本地化等）均由 **Gemini Neon** 独立完成。
 
 ---
 
