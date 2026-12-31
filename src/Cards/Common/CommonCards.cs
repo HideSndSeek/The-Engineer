@@ -524,26 +524,37 @@ public sealed class OilSlick : EngineerCardModel
     }
 }
 
-// 19. Salvage: 1E Skill. Exhaust a card in your Hand. Add 2 [3] Cogs into your Hand.
+// 19. Salvage (REDESIGNED): 0E Skill. Exhaust a card in your Hand. Upgrade 1 [2] random card(s) in your Hand and gain 2 [3] Torque.
 public sealed class Salvage : EngineerCardModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[] { new CardsVar(2) };
-    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
-        HoverTipFactory.FromCardWithCardHoverTips<Cog>().Concat(new[] { HoverTipFactory.FromKeyword(CardKeyword.Exhaust) });
-    public Salvage() : base(1, CardType.Skill, CardRarity.Common, TargetType.Self) { }
+    protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
+    {
+        new DynamicVar("Upgrades", 1m),
+        new PowerVar<TorquePower>(2m)
+    };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
+        HoverTipFactory.FromPower<TorquePower>()
+    };
+    public Salvage() : base(0, CardType.Skill, CardRarity.Common, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         var prefs = new CardSelectorPrefs(SelectionScreenPrompt, 1);
         CardModel? picked = (await CardSelectCmd.FromHand(choiceContext, Owner, prefs, null, this)).FirstOrDefault();
-        if (picked != null)
+        if (picked != null && await CardCmd.Exhaust(choiceContext, picked) != null)
         {
-            await CardCmd.Exhaust(choiceContext, picked);
+            await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, DynamicVars["Upgrades"].IntValue, exclude: this);
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
         }
-        await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Hand, DynamicVars.Cards.IntValue);
     }
 
-    protected override void OnUpgrade() => DynamicVars.Cards.UpgradeValueBy(1m);
+    protected override void OnUpgrade()
+    {
+        DynamicVars["Upgrades"].UpgradeValueBy(1m);
+        DynamicVars["TorquePower"].UpgradeValueBy(1m);
+    }
 }
 
 // 20. Spring-Load: 1E Skill. Gain 3 [5] Torque. Next turn, gain [E].
