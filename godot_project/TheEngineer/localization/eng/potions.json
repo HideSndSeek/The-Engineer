@@ -2,7 +2,7 @@
   "LIQUID_BRASS.description": "Add [blue]{Cards}[/blue] [gold]Upgraded Cogs[/gold] into your [gold]Hand[/gold]. Whenever you play a [gold]Cog[/gold] this combat, [gold]Upgrade[/gold] [blue]{LiquidBrassPower}[/blue] random {LiquidBrassPower:plural:card|cards} in your [gold]Hand[/gold].",
   "LIQUID_BRASS.title": "Liquid Brass",
   "TINKERS_FLASK.description": "Choose [blue]1[/blue] card in your [gold]Hand[/gold]. [gold]Upgrade[/gold] it and add [blue]{Cards}[/blue] {Cards:plural:copy|copies} of it into your [gold]Hand[/gold].",
-  "TINKERS_FLASK.selectionPrompt": "Choose a card to Upgrade and duplicate",
+  "TINKERS_FLASK.selectionPrompt": "Choose a card to Upgrade and duplicate.",
   "TINKERS_FLASK.title": "Twin-Cast Flask",
   "TORQUE_OIL.description": "Gain [blue]{TorquePower}[/blue] [gold]Torque[/gold].",
   "TORQUE_OIL.title": "Torque Oil"

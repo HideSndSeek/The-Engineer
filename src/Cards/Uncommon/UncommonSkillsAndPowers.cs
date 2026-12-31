@@ -222,13 +222,18 @@ public sealed class Smelt : EngineerCardModel
         int maxCards = Math.Min(DynamicVars.Cards.IntValue, PileType.Hand.GetPile(Owner).Cards.Count);
         var prefs = new CardSelectorPrefs(SelectionScreenPrompt, 0, maxCards);
         var picked = (await CardSelectCmd.FromHand(choiceContext, Owner, prefs, null, this)).ToList();
+        int exhausted = 0;
         foreach (CardModel card in picked)
         {
-            await CardCmd.Exhaust(choiceContext, card);
+            if (card.Pile?.Type != PileType.Hand) continue;
+            if (await CardCmd.Exhaust(choiceContext, card) != null)
+            {
+                exhausted++;
+            }
         }
-        if (picked.Count > 0)
+        if (exhausted > 0)
         {
-            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, picked.Count * DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, exhausted * DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
         }
     }
 
@@ -334,7 +339,7 @@ public sealed class Toolbelt : EngineerCardModel
 public sealed class TorqueConverter : EngineerCardModel
 {
     public override bool GainsBlock => true;
-    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new BlockVar(4m, ValueProp.Move),
@@ -346,12 +351,11 @@ public sealed class TorqueConverter : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        bool hadTorque = EngineerHooks.GetTorqueAmount(Owner.Creature) > 0;
         for (int i = 0; i < DynamicVars.Repeat.IntValue; i++)
         {
             await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
         }
-        if (hadTorque)
+        if (EngineerHooks.GetUsedTorqueForPlay(Owner.Creature, cardPlay) > 0)
         {
             await PowerCmd.Apply<NextTurnTorquePower>(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
         }
@@ -447,11 +451,28 @@ public sealed class Polish : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         int count = DynamicVars["Upgrades"].IntValue;
-        for (int i = 0; i < count; i++)
+        int upgradableInHand = PileType.Hand.GetPile(Owner).Cards.Count(c => c != this && c.IsUpgradable);
+        if (upgradableInHand > 0)
         {
-            CardModel? picked = await CardSelectCmd.FromHandForUpgrade(choiceContext, Owner, this);
-            if (picked == null) break;
-            await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
+            if (count <= 1 || upgradableInHand == 1)
+            {
+                CardModel? picked = await CardSelectCmd.FromHandForUpgrade(choiceContext, Owner, this);
+                if (picked != null)
+                {
+                    await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
+                }
+            }
+            else
+            {
+                // Multi-select avoids overwriting NPlayerHand's single-slot _upgradePreview on a 2nd FromHandForUpgrade call!
+                int selectCount = Math.Min(count, upgradableInHand);
+                var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, selectCount);
+                var picked = (await CardSelectCmd.FromHand(choiceContext, Owner, prefs, c => c.IsUpgradable, this)).ToList();
+                foreach (CardModel card in picked)
+                {
+                    await EngineerHooks.UpgradeCardAsync(choiceContext, card);
+                }
+            }
         }
         await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
     }
@@ -546,7 +567,7 @@ public sealed class FieldRepair : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
-        if (cardPlay.Target.Player != null)
+        if (cardPlay.Target.IsAlive && cardPlay.Target.Player != null)
         {
             if (IsUpgraded) await EngineerHooks.UpgradeAllCardsInHandAsync(choiceContext, cardPlay.Target.Player);
             else await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, cardPlay.Target.Player, 2);

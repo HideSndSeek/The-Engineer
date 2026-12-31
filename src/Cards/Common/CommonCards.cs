@@ -47,7 +47,7 @@ public sealed class WrenchToss : EngineerCardModel
 // 2. Twin Piston (REDESIGNED): 1E Attack. Deal 5 [7] damage. If you have Torque, hit twice!
 public sealed class TwinPiston : EngineerCardModel
 {
-    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(5m, ValueProp.Move)
@@ -120,14 +120,15 @@ public sealed class ShrapnelBlast : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        int enemyCount = CombatState?.HittableEnemies.Count ?? 0;
+        int hitCount = 0;
         if (CombatState != null)
         {
-            await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
+            var cmd = await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).TargetingAllOpponents(CombatState).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
+            hitCount = cmd.Results.SelectMany(r => r).Select(r => r.Receiver).Where(r => r != null).Distinct().Count();
         }
-        if (enemyCount > 0)
+        if (hitCount > 0)
         {
-            await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Discard, enemyCount * DynamicVars.Cards.IntValue);
+            await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Discard, hitCount * DynamicVars.Cards.IntValue);
         }
     }
 
@@ -166,7 +167,7 @@ public sealed class FineTune : EngineerCardModel
 // 6. Hammer Down (REDESIGNED): 2E Attack. Deal 11 [14] damage. If this consumed Torque, apply 2 [3] Vulnerable and regain 2 [3] Torque.
 public sealed class HammerDown : EngineerCardModel
 {
-    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(11m, ValueProp.Move),
@@ -183,12 +184,15 @@ public sealed class HammerDown : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
-        bool hadTorque = EngineerHooks.GetTorqueAmount(Owner.Creature) > 0;
         bool willConsume = EngineerHooks.WillConsumeTorque(Owner.Creature);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
-        if (hadTorque)
+        int usedTorque = EngineerHooks.GetUsedTorqueForPlay(Owner.Creature, cardPlay);
+        if (usedTorque > 0)
         {
-            await PowerCmd.Apply<VulnerablePower>(choiceContext, cardPlay.Target, DynamicVars.Vulnerable.BaseValue, Owner.Creature, this);
+            if (cardPlay.Target.IsAlive)
+            {
+                await PowerCmd.Apply<VulnerablePower>(choiceContext, cardPlay.Target, DynamicVars.Vulnerable.BaseValue, Owner.Creature, this);
+            }
             if (willConsume)
             {
                 await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
@@ -207,7 +211,7 @@ public sealed class HammerDown : EngineerCardModel
 // 7. Scrap Shot (ORIGINAL): 0E Attack. Deal 5 [7] damage. If you have Exhausted a card this turn, gain 2 [3] Torque.
 public sealed class ScrapShot : EngineerCardModel
 {
-    protected override bool ShouldGlowGoldInternal => EngineerHooks.HasExhaustedCardThisTurn(CombatState, Owner);
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.HasExhaustedCardThisTurn(CombatState, Owner);
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(5m, ValueProp.Move),
@@ -245,7 +249,7 @@ public sealed class GearGrind : EngineerCardModel
     {
         new CalculationBaseVar(5m),
         new ExtraDamageVar(2m),
-        new CalculatedDamageVar(ValueProp.Move).WithMultiplier((CardModel card, Creature? _) => EngineerHooks.GetUpgradedCardsInHand(card.Owner, exclude: card))
+        new CalculatedDamageVar(ValueProp.Move).WithMultiplier((CardModel card, Creature? _) => EngineerHooks.GetUpgradedCardsInHand(EngineerHooks.GetSafeOwner(card), exclude: card))
     };
     public GearGrind() : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
@@ -265,7 +269,7 @@ public sealed class GearGrind : EngineerCardModel
 // 9. Spark Plug: 0E Attack. Deal 3 [5] damage. If this consumed Torque, draw 1 card.
 public sealed class SparkPlug : EngineerCardModel
 {
-    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(3m, ValueProp.Move),
@@ -277,11 +281,10 @@ public sealed class SparkPlug : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
-        bool hadTorque = EngineerHooks.GetTorqueAmount(Owner.Creature) > 0;
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_attack_slash").Execute(choiceContext);
-        if (hadTorque)
+        if (EngineerHooks.GetUsedTorqueForPlay(Owner.Creature, cardPlay) > 0)
         {
-            await CardPileCmd.Draw(choiceContext, Owner);
+            await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
         }
     }
 
@@ -291,7 +294,7 @@ public sealed class SparkPlug : EngineerCardModel
 // 10. Heavy Wrench (REDESIGNED): 2E Attack. Deal 14 [18] damage. If this consumes Torque, also gain Block equal to the Torque spent.
 public sealed class HeavyWrench : EngineerCardModel
 {
-    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(14m, ValueProp.Move)
@@ -306,11 +309,11 @@ public sealed class HeavyWrench : EngineerCardModel
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         ArgumentNullException.ThrowIfNull(cardPlay.Target);
-        int torque = EngineerHooks.GetTorqueAmount(Owner.Creature);
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, cardPlay).Targeting(cardPlay.Target).WithHitFx("vfx/vfx_heavy_blunt").Execute(choiceContext);
-        if (torque > 0)
+        int usedTorque = EngineerHooks.GetUsedTorqueForPlay(Owner.Creature, cardPlay);
+        if (usedTorque > 0)
         {
-            await CreatureCmd.GainBlock(Owner.Creature, torque, ValueProp.Unpowered, null);
+            await CreatureCmd.GainBlock(Owner.Creature, usedTorque, ValueProp.Unpowered, null);
         }
     }
 
@@ -326,7 +329,7 @@ public sealed class QuickPatch : EngineerCardModel
         new DamageVar(5m, ValueProp.Move),
         new CalculationBaseVar(3m),
         new CalculationExtraVar(2m),
-        new CalculatedBlockVar(ValueProp.Move).WithMultiplier((CardModel card, Creature? _) => EngineerHooks.GetUpgradedCardsInHand(card.Owner, exclude: card))
+        new CalculatedBlockVar(ValueProp.Move).WithMultiplier((CardModel card, Creature? _) => EngineerHooks.GetUpgradedCardsInHand(EngineerHooks.GetSafeOwner(card), exclude: card))
     };
     public QuickPatch() : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy) { }
 
@@ -438,7 +441,7 @@ public sealed class Drafting : EngineerCardModel
 public sealed class SafetyValve : EngineerCardModel
 {
     public override bool GainsBlock => true;
-    protected override bool ShouldGlowGoldInternal => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
+    protected override bool ShouldGlowGoldInCombat => EngineerHooks.GetTorqueAmount(Owner?.Creature) > 0;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new BlockVar(6m, ValueProp.Move),
@@ -455,9 +458,8 @@ public sealed class SafetyValve : EngineerCardModel
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        bool hadTorque = EngineerHooks.GetTorqueAmount(Owner.Creature) > 0;
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
-        if (hadTorque && CombatState != null)
+        if (EngineerHooks.GetUsedTorqueForPlay(Owner.Creature, cardPlay) > 0 && CombatState != null)
         {
             await PowerCmd.Apply<WeakPower>(choiceContext, CombatState.HittableEnemies.ToList(), DynamicVars.Weak.BaseValue, Owner.Creature, this);
             await EngineerHooks.CreateCogs(Owner, CombatState, PileType.Hand, DynamicVars.Cards.IntValue);

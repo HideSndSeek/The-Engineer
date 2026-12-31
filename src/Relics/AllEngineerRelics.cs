@@ -11,6 +11,7 @@ using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.ValueProps;
 using TheEngineer.Cards.BasicAndAncient;
 using TheEngineer.Core;
@@ -33,7 +34,7 @@ public sealed class PocketWrench : EngineerRelicModel
         HoverTipFactory.FromPower<TorquePower>()
     };
 
-    public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
+    public override async Task AfterPlayerTurnStart(PlayerChoiceContext choiceContext, Player player)
     {
         if (player != Owner || EngineerHooks.GetPlayerTurnNumber(Owner.Creature.CombatState, Owner) != 1) return;
         Flash();
@@ -59,7 +60,7 @@ public sealed class MasterworkWrench : EngineerRelicModel
         HoverTipFactory.FromPower<TorquePower>()
     };
 
-    public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
+    public override async Task AfterPlayerTurnStart(PlayerChoiceContext choiceContext, Player player)
     {
         if (player != Owner || Owner.Creature.CombatState == null) return;
         Flash();
@@ -91,6 +92,7 @@ public sealed class GreaseCan : EngineerRelicModel
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         if (cardPlay.Card.Owner != Owner || cardPlay.Card is not Cog) return;
+        if (!CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding || Owner.Creature.IsDead) return;
         Flash();
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block.BaseValue, ValueProp.Unpowered, null);
     }
@@ -111,9 +113,9 @@ public sealed class TensionSpring : EngineerRelicModel
         HoverTipFactory.FromPower<TorquePower>()
     };
 
-    public override async Task AfterPlayerTurnStart(PlayerChoiceContext choiceContext, Player player)
+    public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
     {
-        if (player != Owner) return;
+        if (player != Owner || Owner.Creature.IsDead) return;
         if (EngineerHooks.GetTorqueAmount(Owner.Creature) == 0)
         {
             Flash();
@@ -142,7 +144,7 @@ public sealed class BlueprintTube : EngineerRelicModel
     }
 }
 
-// 6. Rare Relic #1: Every 3 times you spend Torque, gain [E].
+// 6. Rare Relic #1: In combat, every 3 times you spend Torque, gain [E].
 public sealed class PressureValve : EngineerRelicModel, IEngineerTorqueSpentListener
 {
     private const int Threshold = 3;
@@ -150,7 +152,7 @@ public sealed class PressureValve : EngineerRelicModel, IEngineerTorqueSpentList
 
     public override RelicRarity Rarity => RelicRarity.Rare;
 
-    public override bool ShowCounter => true;
+    public override bool ShowCounter => CombatManager.Instance.IsInProgress;
 
     public override int DisplayAmount => _counter;
 
@@ -168,6 +170,15 @@ public sealed class PressureValve : EngineerRelicModel, IEngineerTorqueSpentList
     public override Task BeforeCombatStart()
     {
         _counter = 0;
+        Status = RelicStatus.Normal;
+        InvokeDisplayAmountChanged();
+        return Task.CompletedTask;
+    }
+
+    public override Task AfterCombatEnd(CombatRoom _)
+    {
+        _counter = 0;
+        Status = RelicStatus.Normal;
         InvokeDisplayAmountChanged();
         return Task.CompletedTask;
     }
@@ -175,12 +186,18 @@ public sealed class PressureValve : EngineerRelicModel, IEngineerTorqueSpentList
     public async Task OnEngineerTorqueSpent(PlayerChoiceContext choiceContext, Player owner, int amountSpent, CardModel? cardSource, bool actuallyConsumed)
     {
         if (owner != Owner || Owner.Creature.CombatState == null) return;
+        if (!CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding || Owner.Creature.IsDead) return;
         _counter++;
         if (_counter >= Threshold)
         {
             _counter = 0;
+            Status = RelicStatus.Normal;
             Flash();
             await PlayerCmd.GainEnergy(DynamicVars.Energy.IntValue, Owner);
+        }
+        else
+        {
+            Status = _counter == Threshold - 1 ? RelicStatus.Active : RelicStatus.Normal;
         }
         InvokeDisplayAmountChanged();
     }
@@ -199,6 +216,7 @@ public sealed class AnvilStamp : EngineerRelicModel, IEngineerUpgradeListener
     public async Task OnEngineerCardUpgradedInCombat(PlayerChoiceContext choiceContext, Player owner, CardModel upgradedCard)
     {
         if (owner != Owner || Owner.Creature.CombatState == null) return;
+        if (!CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding || Owner.Creature.IsDead) return;
         var targets = Owner.Creature.CombatState.HittableEnemies.ToList();
         if (targets.Count == 0) return;
         Flash();
@@ -206,7 +224,7 @@ public sealed class AnvilStamp : EngineerRelicModel, IEngineerUpgradeListener
     }
 }
 
-// 8. Rare Relic #3: Every 5 cards you play, gain 2 Torque and draw 1 card.
+// 8. Rare Relic #3: In combat, every 5 cards you play, gain 2 Torque and draw 1 card.
 public sealed class ClockworkEscapement : EngineerRelicModel
 {
     private const int Threshold = 5;
@@ -214,7 +232,7 @@ public sealed class ClockworkEscapement : EngineerRelicModel
 
     public override RelicRarity Rarity => RelicRarity.Rare;
 
-    public override bool ShowCounter => true;
+    public override bool ShowCounter => CombatManager.Instance.IsInProgress;
 
     public override int DisplayAmount => _counter;
 
@@ -232,6 +250,15 @@ public sealed class ClockworkEscapement : EngineerRelicModel
     public override Task BeforeCombatStart()
     {
         _counter = 0;
+        Status = RelicStatus.Normal;
+        InvokeDisplayAmountChanged();
+        return Task.CompletedTask;
+    }
+
+    public override Task AfterCombatEnd(CombatRoom _)
+    {
+        _counter = 0;
+        Status = RelicStatus.Normal;
         InvokeDisplayAmountChanged();
         return Task.CompletedTask;
     }
@@ -239,19 +266,25 @@ public sealed class ClockworkEscapement : EngineerRelicModel
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         if (cardPlay.Card.Owner != Owner) return;
+        if (!CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding || Owner.Creature.IsDead) return;
         _counter++;
         if (_counter >= Threshold)
         {
             _counter = 0;
+            Status = RelicStatus.Normal;
             Flash();
             await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, null);
             await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
+        }
+        else
+        {
+            Status = _counter == Threshold - 1 ? RelicStatus.Active : RelicStatus.Normal;
         }
         InvokeDisplayAmountChanged();
     }
 }
 
-// 9. Shop Relic: Every 3 cards you Exhaust, Upgrade a random card from your Discard Pile and return it to your Hand.
+// 9. Shop Relic: In combat, every 3 cards you Exhaust, Upgrade a random card from your Discard Pile and return it to your Hand.
 public sealed class SalvageMagnet : EngineerRelicModel
 {
     private const int Threshold = 3;
@@ -259,7 +292,7 @@ public sealed class SalvageMagnet : EngineerRelicModel
 
     public override RelicRarity Rarity => RelicRarity.Shop;
 
-    public override bool ShowCounter => true;
+    public override bool ShowCounter => CombatManager.Instance.IsInProgress;
 
     public override int DisplayAmount => _counter;
 
@@ -276,6 +309,15 @@ public sealed class SalvageMagnet : EngineerRelicModel
     public override Task BeforeCombatStart()
     {
         _counter = 0;
+        Status = RelicStatus.Normal;
+        InvokeDisplayAmountChanged();
+        return Task.CompletedTask;
+    }
+
+    public override Task AfterCombatEnd(CombatRoom _)
+    {
+        _counter = 0;
+        Status = RelicStatus.Normal;
         InvokeDisplayAmountChanged();
         return Task.CompletedTask;
     }
@@ -283,12 +325,13 @@ public sealed class SalvageMagnet : EngineerRelicModel
     public override async Task AfterCardExhausted(PlayerChoiceContext choiceContext, CardModel card, bool causedByEthereal)
     {
         if (card.Owner != Owner || Owner.Creature.CombatState == null) return;
-        if (!CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding) return;
+        if (!CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding || Owner.Creature.IsDead) return;
 
         _counter++;
         if (_counter >= Threshold)
         {
             _counter = 0;
+            Status = RelicStatus.Normal;
             var candidates = PileType.Discard.GetPile(Owner).Cards
                 .Where(c => c.Type != CardType.Status && c.Type != CardType.Curse && c.Type != CardType.Quest)
                 .ToList();
@@ -302,9 +345,16 @@ public sealed class SalvageMagnet : EngineerRelicModel
                     {
                         await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
                     }
-                    await CardPileCmd.Add(picked, PileType.Hand);
+                    if (CombatManager.Instance.IsInProgress && !CombatManager.Instance.IsEnding && !Owner.Creature.IsDead && picked.Pile?.Type == PileType.Discard)
+                    {
+                        await CardPileCmd.Add(picked, PileType.Hand);
+                    }
                 }
             }
+        }
+        else
+        {
+            Status = _counter == Threshold - 1 ? RelicStatus.Active : RelicStatus.Normal;
         }
         InvokeDisplayAmountChanged();
     }

@@ -109,7 +109,6 @@ public static class EngineerVisualsAnimator
         public CpuParticles2D? TorqueSparks;
         public Node2D? VfxRoot;
 
-        public Creature? BoundCreature;
         public RigContext Context;
         public Vector2 BasePos;
         public Vector2 BaseScale;
@@ -392,18 +391,22 @@ public static class EngineerVisualsAnimator
     {
         if (creature == null || !GodotObject.IsInstanceValid(visuals)) return;
         CombatCreatureMap[creature] = visuals;
-        Node2D? rigRoot = visuals.GetNodeOrNull<Node2D>("%Visuals");
-        if (rigRoot != null && RigStates.TryGetValue(rigRoot.GetInstanceId(), out var st))
+        if (!visuals.HasMeta("eng_combat_map_hooked"))
         {
-            st.BoundCreature = creature;
-        }
-        visuals.Connect(Node.SignalName.TreeExiting, Callable.From(() =>
-        {
-            if (CombatCreatureMap.TryGetValue(creature, out var cur) && cur == visuals)
+            visuals.SetMeta("eng_combat_map_hooked", true);
+            visuals.Connect(Node.SignalName.TreeExiting, Callable.From(() =>
             {
-                CombatCreatureMap.Remove(creature);
-            }
-        }));
+                // Defer removal so synchronous Node.Reparent() on NGameOverScreen does not tear down registration!
+                Callable.From(() =>
+                {
+                    if (GodotObject.IsInstanceValid(visuals) && visuals.IsInsideTree()) return;
+                    if (CombatCreatureMap.TryGetValue(creature, out var cur) && cur == visuals)
+                    {
+                        CombatCreatureMap.Remove(creature);
+                    }
+                }).CallDeferred();
+            }));
+        }
     }
 
     public static NCreatureVisuals? GetCombatVisuals(Creature creature)
@@ -444,6 +447,40 @@ public static class EngineerVisualsAnimator
         UpgradeRigMipmaps(groundShadow);
         UpgradeRigMipmaps(wrenchSlash);
 
+        // Persist original rest transforms once via Node metadata so any re-attach after Reparent never captures animated offsets!
+        Vector2 basePos;
+        Vector2 baseScale;
+        if (rigRoot.HasMeta("eng_base_pos") && rigRoot.HasMeta("eng_base_scale"))
+        {
+            basePos = rigRoot.GetMeta("eng_base_pos").AsVector2();
+            baseScale = rigRoot.GetMeta("eng_base_scale").AsVector2();
+        }
+        else
+        {
+            basePos = rigRoot.Position;
+            baseScale = new Vector2(Mathf.Abs(rigRoot.Scale.X), Mathf.Abs(rigRoot.Scale.Y));
+            rigRoot.SetMeta("eng_base_pos", basePos);
+            rigRoot.SetMeta("eng_base_scale", baseScale);
+        }
+
+        Vector2 baseShadowPos = Vector2.Zero;
+        Vector2 baseShadowScale = Vector2.One;
+        if (groundShadow != null)
+        {
+            if (groundShadow.HasMeta("eng_base_pos") && groundShadow.HasMeta("eng_base_scale"))
+            {
+                baseShadowPos = groundShadow.GetMeta("eng_base_pos").AsVector2();
+                baseShadowScale = groundShadow.GetMeta("eng_base_scale").AsVector2();
+            }
+            else
+            {
+                baseShadowPos = groundShadow.Position;
+                baseShadowScale = groundShadow.Scale;
+                groundShadow.SetMeta("eng_base_pos", baseShadowPos);
+                groundShadow.SetMeta("eng_base_scale", baseShadowScale);
+            }
+        }
+
         var st = new ArticulatedRigState
         {
             RigRoot = rigRoot,
@@ -469,8 +506,8 @@ public static class EngineerVisualsAnimator
             GauntletGlow = armLPivot?.GetNodeOrNull<Sprite2D>("GauntletGlow"),
             SharedMat = sharedMat,
             GroundShadow = groundShadow,
-            BaseShadowPos = groundShadow?.Position ?? Vector2.Zero,
-            BaseShadowScale = groundShadow?.Scale ?? Vector2.One,
+            BaseShadowPos = baseShadowPos,
+            BaseShadowScale = baseShadowScale,
             WrenchSlash = wrenchSlash,
             WrenchSlashMat = wrenchSlash?.Material as ShaderMaterial,
             TorqueAura = torqueAura,
@@ -479,8 +516,8 @@ public static class EngineerVisualsAnimator
             TorqueSparks = torqueAura?.GetNodeOrNull<CpuParticles2D>("TorqueSparks"),
             VfxRoot = vfxRoot,
             Context = ctx,
-            BasePos = rigRoot.Position,
-            BaseScale = new Vector2(Mathf.Abs(rigRoot.Scale.X), Mathf.Abs(rigRoot.Scale.Y)),
+            BasePos = basePos,
+            BaseScale = baseScale,
             FacingSign = rigRoot.Scale.X < 0f ? -1f : 1f,
             IsRelaxed = ctx == RigContext.Merchant,
             TargetTorqueGlow = isCombat ? 0.08f : 0.09f,
@@ -607,12 +644,27 @@ public static class EngineerVisualsAnimator
         });
 
         tree.Connect(SceneTree.SignalName.ProcessFrame, tick);
-        rigRoot.Connect(Node.SignalName.TreeExiting, Callable.From(() =>
+        if (!rigRoot.HasMeta("eng_rig_exit_hooked"))
         {
-            RigStates.Remove(id);
-            if (GodotObject.IsInstanceValid(tree) && tree.IsConnected(SceneTree.SignalName.ProcessFrame, tick))
-                tree.Disconnect(SceneTree.SignalName.ProcessFrame, tick);
-        }));
+            rigRoot.SetMeta("eng_rig_exit_hooked", true);
+            rigRoot.Connect(Node.SignalName.TreeExiting, Callable.From(() =>
+            {
+                // Defer teardown so synchronous Node.Reparent() on NGameOverScreen preserves live RigStates & death pose!
+                Callable.From(() =>
+                {
+                    if (GodotObject.IsInstanceValid(rigRoot) && rigRoot.IsInsideTree()) return;
+                    RigStates.Remove(id);
+                    if (GodotObject.IsInstanceValid(rigRoot) && rigRoot.HasMeta("eng_rig_exit_hooked"))
+                    {
+                        rigRoot.RemoveMeta("eng_rig_exit_hooked");
+                    }
+                    if (GodotObject.IsInstanceValid(tree) && tree.IsConnected(SceneTree.SignalName.ProcessFrame, tick))
+                    {
+                        tree.Disconnect(SceneTree.SignalName.ProcessFrame, tick);
+                    }
+                }).CallDeferred();
+            }));
+        }
     }
 
     private static void StepRigFrame(ArticulatedRigState st, Random rng, float dt)
@@ -1694,7 +1746,24 @@ public static class EngineerVisualsAnimator
     public static void SetFacingFlipped(Node2D rigRoot, bool flipped)
     {
         var st = EnsureState(rigRoot, isCombat: false, isRestSite: true);
-        if (st != null) st.FacingSign = flipped ? -1f : 1f;
+        if (st == null) return;
+        float desired = flipped ? -1f : 1f;
+        if (Mathf.Sign(st.FacingSign) != Mathf.Sign(desired))
+        {
+            ToggleFacingFlipped(rigRoot);
+        }
+    }
+
+    public static void ToggleFacingFlipped(Node2D rigRoot)
+    {
+        var st = EnsureState(rigRoot, isCombat: false, isRestSite: true);
+        if (st == null) return;
+        st.FacingSign = -st.FacingSign;
+        st.BasePos = new Vector2(-st.BasePos.X, st.BasePos.Y);
+        if (st.VfxRoot != null && st.VfxRoot != st.RigRoot && GodotObject.IsInstanceValid(st.VfxRoot))
+        {
+            st.VfxRoot.Position = new Vector2(-st.VfxRoot.Position.X, st.VfxRoot.Position.Y);
+        }
     }
 
     public static void SetCampfireFlame(Node2D rigRoot, bool lit)
@@ -1733,6 +1802,7 @@ public static class EngineerVisualsAnimator
 
         if (id == "HEAL")
         {
+            if (st.IsRestSleeping) return;
             st.IsRestSleeping = true;
             st.ActiveAction = ActionKind.None;
             st.SleepZzzTimer = 0.25f;
@@ -1843,8 +1913,20 @@ public static class EngineerVisualsAnimator
                 st.IsRelaxed = true;
                 break;
 
-            case "Revive":
             case "Idle":
+                // CreatureCmd.Heal triggers "Idle" mid-action or right after Victory — never cancel active combat/victory animations!
+                if (st.IsDead)
+                {
+                    st.IsDead = false;
+                    st.TargetDesaturate = 0f;
+                    st.ActiveAction = ActionKind.None;
+                    st.ForcedExpr = ExprKind.None;
+                    st.ForcedExprTimer = 0f;
+                }
+                break;
+
+            case "ForceIdle":
+            case "Revive":
                 st.IsDead = false; st.IsRelaxed = false; st.IsRestSleeping = false;
                 st.TargetDesaturate = 0f; st.ActiveAction = ActionKind.None;
                 st.ForcedExpr = ExprKind.None; st.ForcedExprTimer = 0f;
@@ -1867,12 +1949,28 @@ public static class EngineerVisualsAnimator
     }
 
     // ============================================================
-    // VFX SPAWNERS
+    // VFX SPAWNERS (strict IsInsideTree() guard prevents CreateTween leaks!)
     // ============================================================
+
+    private static Tween? AttachAndCreateTween(Node2D? parent, Node child)
+    {
+        if (parent == null || !GodotObject.IsInstanceValid(parent) || !parent.IsInsideTree())
+        {
+            child.QueueFree();
+            return null;
+        }
+        parent.AddChild(child);
+        if (!child.IsInsideTree())
+        {
+            child.QueueFree();
+            return null;
+        }
+        return child.CreateTween();
+    }
 
     private static void SpawnFloatingZzz(ArticulatedRigState st)
     {
-        if (st.VfxRoot == null || !GodotObject.IsInstanceValid(st.VfxRoot)) return;
+        if (st.VfxRoot == null || !GodotObject.IsInstanceValid(st.VfxRoot) || !st.VfxRoot.IsInsideTree()) return;
         Texture2D? tex = EngineerTextureCache.Load("res://images/vfx/engineer/eng_vfx_zzz.png");
         if (tex == null) return;
         var z = new Sprite2D
@@ -1882,8 +1980,8 @@ public static class EngineerVisualsAnimator
             Scale = new Vector2(0.14f, 0.14f),
             Modulate = new Color(1.0f, 0.94f, 0.80f, 0f)
         };
-        st.VfxRoot.AddChild(z);
-        Tween tw = z.CreateTween();
+        Tween? tw = AttachAndCreateTween(st.VfxRoot, z);
+        if (tw == null) return;
         tw.TweenProperty(z, "modulate:a", 0.92f, 0.25);
         tw.Parallel().TweenProperty(z, "scale", new Vector2(0.36f, 0.36f), 1.45).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
         tw.Parallel().TweenProperty(z, "position", new Vector2(72f * st.FacingSign, -260f), 1.45).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
@@ -1894,7 +1992,7 @@ public static class EngineerVisualsAnimator
 
     private static void SpawnSmithAnvilHitVfx(Node2D? root, bool isFinalHit)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         Texture2D? burstTex = EngineerTextureCache.Load("res://images/vfx/engineer/eng_vfx_smith_burst.png");
         if (burstTex != null)
         {
@@ -1904,13 +2002,15 @@ public static class EngineerVisualsAnimator
                 Position = new Vector2(95f, -35f), Scale = new Vector2(0.20f, 0.20f),
                 Modulate = new Color(1.0f, 0.90f, 0.62f, 1f)
             };
-            root.AddChild(burst);
-            float endS = isFinalHit ? 1.35f : 0.92f;
-            Tween bt = burst.CreateTween();
-            bt.TweenProperty(burst, "scale", new Vector2(endS, endS), 0.16).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-            bt.Parallel().TweenProperty(burst, "rotation_degrees", 35f, 0.26);
-            bt.Parallel().TweenProperty(burst, "modulate:a", 0f, 0.26).SetDelay(0.06);
-            bt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(burst)) burst.QueueFree(); }));
+            Tween? bt = AttachAndCreateTween(root, burst);
+            if (bt != null)
+            {
+                float endS = isFinalHit ? 1.35f : 0.92f;
+                bt.TweenProperty(burst, "scale", new Vector2(endS, endS), 0.16).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                bt.Parallel().TweenProperty(burst, "rotation_degrees", 35f, 0.26);
+                bt.Parallel().TweenProperty(burst, "modulate:a", 0f, 0.26).SetDelay(0.06);
+                bt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(burst)) burst.QueueFree(); }));
+            }
         }
         Texture2D? ringTex = EngineerTextureCache.Load("res://images/vfx/vfx_smith/impact_circle_smith.png");
         if (ringTex != null)
@@ -1921,11 +2021,13 @@ public static class EngineerVisualsAnimator
                 Position = new Vector2(95f, -35f), Scale = new Vector2(0.28f, 0.28f),
                 Modulate = new Color(1.0f, 0.78f, 0.92f, 0.88f)
             };
-            root.AddChild(ring);
-            Tween rt = ring.CreateTween();
-            rt.TweenProperty(ring, "scale", new Vector2(isFinalHit ? 1.25f : 0.88f, isFinalHit ? 1.25f : 0.88f), 0.28).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-            rt.Parallel().TweenProperty(ring, "modulate:a", 0f, 0.28);
-            rt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(ring)) ring.QueueFree(); }));
+            Tween? rt = AttachAndCreateTween(root, ring);
+            if (rt != null)
+            {
+                rt.TweenProperty(ring, "scale", new Vector2(isFinalHit ? 1.25f : 0.88f, isFinalHit ? 1.25f : 0.88f), 0.28).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                rt.Parallel().TweenProperty(ring, "modulate:a", 0f, 0.28);
+                rt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(ring)) ring.QueueFree(); }));
+            }
         }
         SpawnDirectionalSparks(root, new Vector2(95f, -35f), new Vector2(0.55f, -0.85f), isFinalHit ? 18 : 11, isFinalHit ? 310f : 230f,
             new Color(1.0f, 0.90f, 0.54f, 1f), new Color(1.0f, 0.58f, 0.88f, 0f));
@@ -1934,7 +2036,7 @@ public static class EngineerVisualsAnimator
 
     private static void SpawnDeathCogScatter(Node2D? root)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         SpawnCogBurst(root, new Vector2(0f, -45f), 8, 250f);
         SpawnDirectionalSparks(root, new Vector2(0f, -35f), new Vector2(-0.4f, -0.9f), 16, 240f,
             new Color(1.0f, 0.68f, 0.86f, 1f), new Color(0.84f, 0.52f, 0.98f, 0f));
@@ -1942,12 +2044,13 @@ public static class EngineerVisualsAnimator
 
     private static void SpawnDeathWisps(Node2D? root)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         SpawnStarBurst(root, new Vector2(0f, 45f), 16, 95f, new Color(0.88f, 0.66f, 1.0f, 0.80f));
     }
 
-    private static void SpawnCogBurst(Node2D root, Vector2 pos, int amount, float velocity)
+    private static void SpawnCogBurst(Node2D? root, Vector2 pos, int amount, float velocity)
     {
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         Texture2D? tex = EngineerTextureCache.Load("res://images/vfx/engineer/eng_vfx_cog_particle.png");
         if (tex == null) return;
         var grad = new Gradient { Offsets = new[] { 0f, 0.65f, 1f }, Colors = new[] { new Color(1f, 0.95f, 0.82f, 1f), new Color(1f, 0.88f, 0.72f, 0.95f), new Color(0.9f, 0.72f, 0.88f, 0f) } };
@@ -1959,14 +2062,17 @@ public static class EngineerVisualsAnimator
             AngularVelocityMin = -360f, AngularVelocityMax = 360f,
             ScaleAmountMin = 0.20f, ScaleAmountMax = 0.36f, ColorRamp = grad, Emitting = true
         };
-        root.AddChild(p);
-        Tween cleanup = p.CreateTween(); cleanup.TweenInterval(1.25);
-        cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+        Tween? cleanup = AttachAndCreateTween(root, p);
+        if (cleanup != null)
+        {
+            cleanup.TweenInterval(1.25);
+            cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+        }
     }
 
     private static void PlayWrenchSlashSweep(ArticulatedRigState st)
     {
-        if (st.WrenchSlash == null || !GodotObject.IsInstanceValid(st.WrenchSlash) || st.WrenchSlashMat == null)
+        if (st.WrenchSlash == null || !GodotObject.IsInstanceValid(st.WrenchSlash) || !st.WrenchSlash.IsInsideTree() || st.WrenchSlashMat == null)
         {
             return;
         }
@@ -2003,7 +2109,7 @@ public static class EngineerVisualsAnimator
 
     private static void SpawnBootDust(Node2D? root, Vector2 pos, Vector2 dir, int amount)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         Texture2D? tex = EngineerTextureCache.LoadMipmapped("res://images/characters/engineer/rig/eng_ground_shadow.png");
         if (tex == null) return;
         var grad = new Gradient
@@ -2024,14 +2130,17 @@ public static class EngineerVisualsAnimator
             DampingMin = 120f, DampingMax = 180f,
             ScaleAmountMin = 0.06f, ScaleAmountMax = 0.14f, ColorRamp = grad, Emitting = true
         };
-        root.AddChild(p);
-        Tween cleanup = p.CreateTween(); cleanup.TweenInterval(0.65);
-        cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+        Tween? cleanup = AttachAndCreateTween(root, p);
+        if (cleanup != null)
+        {
+            cleanup.TweenInterval(0.65);
+            cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+        }
     }
 
     private static void SpawnAttackVfx(Node2D? root)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         Texture2D? flareTex = EngineerTextureCache.Load("res://images/vfx/engineer/engineer_star_flare.png");
         if (flareTex != null)
         {
@@ -2041,13 +2150,15 @@ public static class EngineerVisualsAnimator
                 Position = new Vector2(132f, -48f), Scale = new Vector2(0.25f, 0.25f),
                 Modulate = new Color(1.0f, 0.92f, 0.70f, 1f)
             };
-            root.AddChild(flare);
-            Tween ft = flare.CreateTween();
-            ft.TweenProperty(flare, "scale", new Vector2(0.95f, 0.95f), 0.09).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
-            ft.Parallel().TweenProperty(flare, "rotation_degrees", 45f, 0.22);
-            ft.TweenProperty(flare, "scale", new Vector2(0.15f, 0.15f), 0.15);
-            ft.Parallel().TweenProperty(flare, "modulate:a", 0f, 0.15);
-            ft.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(flare)) flare.QueueFree(); }));
+            Tween? ft = AttachAndCreateTween(root, flare);
+            if (ft != null)
+            {
+                ft.TweenProperty(flare, "scale", new Vector2(0.95f, 0.95f), 0.09).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+                ft.Parallel().TweenProperty(flare, "rotation_degrees", 45f, 0.22);
+                ft.TweenProperty(flare, "scale", new Vector2(0.15f, 0.15f), 0.15);
+                ft.Parallel().TweenProperty(flare, "modulate:a", 0f, 0.15);
+                ft.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(flare)) flare.QueueFree(); }));
+            }
         }
         SpawnDirectionalSparks(root, new Vector2(115f, -20f), new Vector2(1f, -0.35f), 14, 290f,
             new Color(1.0f, 0.88f, 0.56f, 1f), new Color(0.98f, 0.60f, 0.96f, 0f));
@@ -2056,7 +2167,7 @@ public static class EngineerVisualsAnimator
 
     private static void SpawnCastVfx(Node2D? root, bool isPowerUp)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         Texture2D? gearTex = EngineerTextureCache.Load(isPowerUp
             ? "res://images/vfx/engineer/engineer_holo_gear_ring.png"
             : "res://images/vfx/engineer/engineer_holo_gear_small.png");
@@ -2068,13 +2179,15 @@ public static class EngineerVisualsAnimator
                 Scale = new Vector2(0.20f, 0.20f),
                 Modulate = isPowerUp ? new Color(1.0f, 0.84f, 0.54f, 0.95f) : new Color(0.94f, 0.62f, 1.0f, 0.90f)
             };
-            root.AddChild(ring);
-            float endScale = isPowerUp ? 1.15f : 1.05f, dur = isPowerUp ? 0.55f : 0.38f;
-            Tween rt = ring.CreateTween();
-            rt.TweenProperty(ring, "scale", new Vector2(endScale, endScale), dur).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-            rt.Parallel().TweenProperty(ring, "rotation_degrees", isPowerUp ? 110f : 70f, dur);
-            rt.Parallel().TweenProperty(ring, "modulate:a", 0f, dur).SetDelay(dur * 0.25f);
-            rt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(ring)) ring.QueueFree(); }));
+            Tween? rt = AttachAndCreateTween(root, ring);
+            if (rt != null)
+            {
+                float endScale = isPowerUp ? 1.15f : 1.05f, dur = isPowerUp ? 0.55f : 0.38f;
+                rt.TweenProperty(ring, "scale", new Vector2(endScale, endScale), dur).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                rt.Parallel().TweenProperty(ring, "rotation_degrees", isPowerUp ? 110f : 70f, dur);
+                rt.Parallel().TweenProperty(ring, "modulate:a", 0f, dur).SetDelay(dur * 0.25f);
+                rt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(ring)) ring.QueueFree(); }));
+            }
         }
         if (isPowerUp)
         {
@@ -2082,23 +2195,27 @@ public static class EngineerVisualsAnimator
             if (smallGear != null)
             {
                 var inner = new Sprite2D { Texture = smallGear, Material = AdditiveMaterial, Position = Vector2.Zero, Scale = new Vector2(0.30f, 0.30f), Modulate = new Color(1.0f, 0.66f, 0.94f, 0.92f) };
-                root.AddChild(inner);
-                Tween it = inner.CreateTween();
-                it.TweenProperty(inner, "scale", new Vector2(1.45f, 1.45f), 0.52).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
-                it.Parallel().TweenProperty(inner, "rotation_degrees", -135f, 0.52);
-                it.Parallel().TweenProperty(inner, "modulate:a", 0f, 0.42).SetDelay(0.10f);
-                it.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(inner)) inner.QueueFree(); }));
+                Tween? it = AttachAndCreateTween(root, inner);
+                if (it != null)
+                {
+                    it.TweenProperty(inner, "scale", new Vector2(1.45f, 1.45f), 0.52).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+                    it.Parallel().TweenProperty(inner, "rotation_degrees", -135f, 0.52);
+                    it.Parallel().TweenProperty(inner, "modulate:a", 0f, 0.42).SetDelay(0.10f);
+                    it.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(inner)) inner.QueueFree(); }));
+                }
             }
             Texture2D? beamTex = EngineerTextureCache.Load("res://images/vfx/vfx_power_up/beam.png");
             if (beamTex != null)
             {
                 var beam = new Sprite2D { Texture = beamTex, Material = AdditiveMaterial, Position = new Vector2(0f, -45f), Scale = new Vector2(0.35f, 1.15f), Modulate = new Color(0.96f, 0.68f, 1.0f, 0.78f) };
-                root.AddChild(beam);
-                Tween bt = beam.CreateTween();
-                bt.TweenProperty(beam, "scale", new Vector2(1.05f, 1.30f), 0.22).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-                bt.TweenProperty(beam, "scale:x", 0.10f, 0.30);
-                bt.Parallel().TweenProperty(beam, "modulate:a", 0f, 0.30);
-                bt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(beam)) beam.QueueFree(); }));
+                Tween? bt = AttachAndCreateTween(root, beam);
+                if (bt != null)
+                {
+                    bt.TweenProperty(beam, "scale", new Vector2(1.05f, 1.30f), 0.22).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+                    bt.TweenProperty(beam, "scale:x", 0.10f, 0.30);
+                    bt.Parallel().TweenProperty(beam, "modulate:a", 0f, 0.30);
+                    bt.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(beam)) beam.QueueFree(); }));
+                }
             }
         }
         SpawnStarBurst(root, new Vector2(0f, -10f), isPowerUp ? 22 : 12, isPowerUp ? 210f : 145f,
@@ -2107,20 +2224,20 @@ public static class EngineerVisualsAnimator
 
     private static void SpawnHitSparks(Node2D? root)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         SpawnDirectionalSparks(root, new Vector2(12f, -15f), new Vector2(-1f, -0.55f), 12, 260f,
             new Color(1.0f, 0.78f, 0.52f, 1f), new Color(1.0f, 0.45f, 0.75f, 0f));
     }
 
     private static void SpawnBlockAegisVfx(Node2D? root)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         Texture2D? ringTex = EngineerTextureCache.Load("res://images/vfx/vfx_smith/impact_circle_smith.png")
                           ?? EngineerTextureCache.Load("res://images/vfx/engineer/engineer_holo_gear_ring.png");
         if (ringTex == null) return;
         var shield = new Sprite2D { Texture = ringTex, Material = AdditiveMaterial, Position = new Vector2(28f, -10f), Scale = new Vector2(0.45f, 0.45f), Modulate = new Color(0.92f, 0.64f, 1.0f, 0.82f) };
-        root.AddChild(shield);
-        Tween t = shield.CreateTween();
+        Tween? t = AttachAndCreateTween(root, shield);
+        if (t == null) return;
         t.TweenProperty(shield, "scale", new Vector2(0.95f, 0.95f), 0.28).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         t.Parallel().TweenProperty(shield, "rotation_degrees", 35f, 0.28);
         t.Parallel().TweenProperty(shield, "modulate:a", 0f, 0.28);
@@ -2129,7 +2246,7 @@ public static class EngineerVisualsAnimator
 
     private static void SpawnStarBurst(Node2D? root, Vector2 pos, int amount, float velocity, Color startColor)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         Texture2D? tex = EngineerTextureCache.Load("res://images/vfx/characters/regent_sparkle.png")
                       ?? EngineerTextureCache.Load("res://images/vfx/vfx_ghostly_power_up/sparkle.png");
         if (tex == null) return;
@@ -2141,14 +2258,17 @@ public static class EngineerVisualsAnimator
             AngularVelocityMin = -140f, AngularVelocityMax = 140f, DampingMin = 85f, DampingMax = 140f,
             ScaleAmountMin = 0.08f, ScaleAmountMax = 0.22f, ColorRamp = grad, Emitting = true
         };
-        root.AddChild(p);
-        Tween cleanup = p.CreateTween(); cleanup.TweenInterval(0.9);
-        cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+        Tween? cleanup = AttachAndCreateTween(root, p);
+        if (cleanup != null)
+        {
+            cleanup.TweenInterval(0.9);
+            cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+        }
     }
 
     private static void SpawnDirectionalSparks(Node2D? root, Vector2 pos, Vector2 dir, int amount, float velocity, Color c0, Color c1)
     {
-        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        if (root == null || !GodotObject.IsInstanceValid(root) || !root.IsInsideTree()) return;
         Texture2D? tex = EngineerTextureCache.Load("res://images/vfx/tiny_spark_particle.png")
                       ?? EngineerTextureCache.Load("res://images/vfx/vfx_ghostly_power_up/sparkle.png");
         if (tex == null) return;
@@ -2160,8 +2280,11 @@ public static class EngineerVisualsAnimator
             InitialVelocityMin = velocity * 0.50f, InitialVelocityMax = velocity,
             ScaleAmountMin = 0.16f, ScaleAmountMax = 0.36f, ColorRamp = grad, Emitting = true
         };
-        root.AddChild(p);
-        Tween cleanup = p.CreateTween(); cleanup.TweenInterval(0.75);
-        cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+        Tween? cleanup = AttachAndCreateTween(root, p);
+        if (cleanup != null)
+        {
+            cleanup.TweenInterval(0.75);
+            cleanup.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }));
+        }
     }
 }

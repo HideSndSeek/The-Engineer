@@ -15,4 +15,9 @@ public abstract class EngineerCardModel : CardModel
 
     public override string PortraitPath => CustomPortraitPath;
     protected override string PortraitPngPath => CustomPortraitPath;
+
+    // Guards CanonicalModelException and out-of-combat GetPile() crashes across all 92 Engineer cards!
+    protected virtual bool ShouldGlowGoldInCombat => false;
+    protected sealed override bool ShouldGlowGoldInternal =>
+        !IsCanonical && Owner?.PlayerCombatState != null && CombatState != null && ShouldGlowGoldInCombat;
 }

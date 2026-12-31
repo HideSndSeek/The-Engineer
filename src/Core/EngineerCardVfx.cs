@@ -570,16 +570,21 @@ public static class EngineerCardVfx
             for (int i = 0; i < Math.Min(9, hitPos.Count * 3 + 2); i++)
             {
                 Vector2 dest = hitPos[i % hitPos.Count] + new Vector2((float)(rng.NextDouble() - 0.5) * 65f, (float)(rng.NextDouble() - 0.5) * 65f);
+                float delay = i * 0.025f;
+                Color baseCol = (i % 2 == 0) ? new Color(1f, 0.92f, 0.68f, 1f) : new Color(1f, 0.74f, 0.94f, 1f);
                 var proj = new Sprite2D
                 {
                     Texture = cogTex, Position = from,
                     Scale = new Vector2(0.32f, 0.32f),
-                    Modulate = (i % 2 == 0) ? new Color(1f, 0.92f, 0.68f, 1f) : new Color(1f, 0.74f, 0.94f, 1f)
+                    Modulate = delay > 0f ? new Color(baseCol.R, baseCol.G, baseCol.B, 0f) : baseCol
                 };
                 Tween? tw = AttachAndCreateTween(c, proj);
                 if (tw == null) continue;
-                float delay = i * 0.025f;
-                if (delay > 0f) tw.TweenInterval(delay);
+                if (delay > 0f)
+                {
+                    tw.TweenInterval(delay);
+                    tw.TweenProperty(proj, "modulate:a", 1f, 0.01);
+                }
                 tw.TweenProperty(proj, "position", dest, 0.20).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
                 tw.Parallel().TweenProperty(proj, "rotation_degrees", 540f, 0.22);
                 tw.TweenCallback(SafeCallback(() => { if (GodotObject.IsInstanceValid(c) && c.IsInsideTree()) SpawnCogSparks(c, dest, 1, 6, 220f); }));

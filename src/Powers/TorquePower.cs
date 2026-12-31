@@ -58,6 +58,35 @@ public sealed class TorquePower : EngineerPowerModel
         return card.Type == CardType.Attack || card.GainsBlock || (card.Enchantment?.GainsBlock ?? false);
     }
 
+    private PlayTorqueState? GetOrCreateActivePlayState(Data data, CardPlay cardPlay, CardModel cardSource)
+    {
+        if (data.ActivePlays.TryGetValue(cardPlay, out PlayTorqueState? state))
+        {
+            return state;
+        }
+        // Lazy-snapshot for mid-play Torque gained BEFORE the card's attack/block (e.g. Chain Reaction + Scrap Compactor)
+        if (Amount <= 0 || cardSource.Owner?.Creature != Owner || !CardUsesTorque(cardSource))
+        {
+            return null;
+        }
+        state = new PlayTorqueState
+        {
+            AmountWhenCardStarted = Amount,
+            UsedOnActivePlay = false
+        };
+        data.ActivePlays[cardPlay] = state;
+        return state;
+    }
+
+    internal int GetUsedTorqueForPlay(CardPlay? cardPlay)
+    {
+        if (cardPlay == null) return 0;
+        Data data = GetInternalData<Data>();
+        return data.ActivePlays.TryGetValue(cardPlay, out PlayTorqueState? state) && state.UsedOnActivePlay
+            ? state.AmountWhenCardStarted
+            : 0;
+    }
+
     public override Task BeforeCardPlayed(CardPlay cardPlay)
     {
         if (cardPlay?.Card?.Owner?.Creature != Owner || Amount <= 0)
@@ -85,7 +114,7 @@ public sealed class TorquePower : EngineerPowerModel
         CardModel? cardSource,
         CardPlay? cardPlay)
     {
-        if (dealer != Owner || !props.IsPoweredAttack() || cardSource == null || cardSource is ITorqueExemptCard)
+        if (dealer != Owner || !props.IsPoweredAttack() || cardSource == null || !CardUsesTorque(cardSource))
         {
             return 0m;
         }
@@ -96,7 +125,8 @@ public sealed class TorquePower : EngineerPowerModel
         {
             return Amount * mult;
         }
-        if (data.ActivePlays.TryGetValue(cardPlay, out PlayTorqueState? state))
+        PlayTorqueState? state = GetOrCreateActivePlayState(data, cardPlay, cardSource);
+        if (state != null)
         {
             state.UsedOnActivePlay = true;
             return state.AmountWhenCardStarted * mult;
@@ -111,7 +141,7 @@ public sealed class TorquePower : EngineerPowerModel
         CardModel? cardSource,
         CardPlay? cardPlay)
     {
-        if (target != Owner || !props.IsPoweredCardOrMonsterMoveBlock() || cardSource == null || cardSource is ITorqueExemptCard)
+        if (target != Owner || !props.IsPoweredCardOrMonsterMoveBlock() || cardSource == null || cardSource is ITorqueExemptCard || cardSource.Owner?.Creature != Owner)
         {
             return 0m;
         }
@@ -124,7 +154,8 @@ public sealed class TorquePower : EngineerPowerModel
         {
             return Amount;
         }
-        if (data.ActivePlays.TryGetValue(cardPlay, out PlayTorqueState? state))
+        PlayTorqueState? state = GetOrCreateActivePlayState(data, cardPlay, cardSource);
+        if (state != null)
         {
             state.UsedOnActivePlay = true;
             return state.AmountWhenCardStarted;
@@ -158,11 +189,14 @@ public sealed class TorquePower : EngineerPowerModel
         if (!perpetual && !overdrive)
         {
             int toRemove = System.Math.Min(spent, Amount);
-            if (toRemove > 0)
+            if (toRemove <= 0)
             {
-                actuallyConsumed = true;
-                await PowerCmd.ModifyAmount(choiceContext, this, -toRemove, null, null);
+                // Already consumed by a nested card play; do not double-fire NotifyTorqueSpent!
+                return;
             }
+            actuallyConsumed = true;
+            spent = toRemove;
+            await PowerCmd.ModifyAmount(choiceContext, this, -toRemove, null, null);
         }
         else
         {

@@ -9,7 +9,7 @@ public sealed class EngineerRelicPool : RelicPoolModel
 {
     public override string EnergyColorName => "engineer";
 
-    public override Color LabOutlineColor => new Color("2AEBBE");
+    public override Color LabOutlineColor => new Color("E892FF");
 
     protected override IEnumerable<RelicModel> GenerateAllRelics() => new RelicModel[]
     {

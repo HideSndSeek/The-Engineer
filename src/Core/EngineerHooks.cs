@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
@@ -122,7 +123,7 @@ public static class EngineerHooks
 
     public static int GetCogsInExhaustPile(Player? player)
     {
-        if (player == null)
+        if (player?.PlayerCombatState == null)
         {
             return 0;
         }
@@ -131,7 +132,7 @@ public static class EngineerHooks
 
     public static int GetUpgradedCardsInHand(Player? player, CardModel? exclude = null)
     {
-        if (player == null)
+        if (player?.PlayerCombatState == null)
         {
             return 0;
         }
@@ -147,9 +148,19 @@ public static class EngineerHooks
         return player.PlayerCombatState.AllCards.Count(c => c.IsUpgraded);
     }
 
+    public static Player? GetSafeOwner(CardModel? card)
+    {
+        return (card == null || card.IsCanonical) ? null : card.Owner;
+    }
+
     public static int GetTorqueAmount(Creature? creature)
     {
         return creature?.GetPowerAmount<TorquePower>() ?? 0;
+    }
+
+    public static int GetUsedTorqueForPlay(Creature? creature, CardPlay? cardPlay)
+    {
+        return creature?.GetPower<TorquePower>()?.GetUsedTorqueForPlay(cardPlay) ?? 0;
     }
 
     public static async Task GainTorque(PlayerChoiceContext choiceContext, Creature target, decimal amount, Creature? applier, CardModel? source)
@@ -290,6 +301,10 @@ public static class EngineerHooks
         CardModel? exclude = null,
         Func<CardModel, bool>? predicate = null)
     {
+        if (owner?.PlayerCombatState == null || owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding)
+        {
+            return 0;
+        }
         var candidates = PileType.Hand.GetPile(owner).Cards
             .Where(c => c != exclude && c.IsUpgradable && (predicate == null || predicate(c)))
             .ToList();
@@ -304,6 +319,7 @@ public static class EngineerHooks
         int upgraded = 0;
         foreach (CardModel card in pickedList)
         {
+            if (owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding) break;
             if (await UpgradeCardAsync(choiceContext, card))
             {
                 upgraded++;
@@ -314,12 +330,17 @@ public static class EngineerHooks
 
     public static async Task<int> UpgradeAllCardsInHandAsync(PlayerChoiceContext choiceContext, Player owner, CardModel? exclude = null)
     {
+        if (owner?.PlayerCombatState == null || owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding)
+        {
+            return 0;
+        }
         var candidates = PileType.Hand.GetPile(owner).Cards
             .Where(c => c != exclude && c.IsUpgradable)
             .ToList();
         int upgraded = 0;
         foreach (CardModel card in candidates)
         {
+            if (owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding) break;
             if (await UpgradeCardAsync(choiceContext, card))
             {
                 upgraded++;
@@ -340,7 +361,7 @@ public static class EngineerHooks
         }
         Player? owner = card.Owner;
         ICombatState? combatState = card.CombatState ?? owner?.Creature?.CombatState;
-        if (owner == null || combatState == null)
+        if (owner == null || combatState == null || owner.Creature.IsDead)
         {
             return;
         }
@@ -360,7 +381,7 @@ public static class EngineerHooks
         if (!queue.IsDraining)
         {
             queue.IsDraining = true;
-            _ = DrainSyncUpgradeQueueAsync(combatState, queue);
+            TaskHelper.RunSafely(DrainSyncUpgradeQueueAsync(combatState, queue));
         }
     }
 
@@ -377,6 +398,10 @@ public static class EngineerHooks
                     queue.Pending.Clear();
                     break;
                 }
+                if (owner.Creature.IsDead)
+                {
+                    continue;
+                }
                 await DispatchUpgradeListenersAsync(fallbackCtx, owner, combatState, card);
             }
         }
@@ -392,36 +417,39 @@ public static class EngineerHooks
 
     private static async Task DispatchUpgradeListenersAsync(PlayerChoiceContext choiceContext, Player owner, ICombatState combatState, CardModel card)
     {
-        try
+        if (owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding)
         {
-            foreach (PowerModel power in owner.Creature.Powers.ToList())
+            return;
+        }
+        foreach (PowerModel power in owner.Creature.Powers.ToList())
+        {
+            if (owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding) return;
+            if (power is IEngineerUpgradeListener listener)
             {
-                if (power is IEngineerUpgradeListener listener)
-                {
-                    await listener.OnEngineerCardUpgradedInCombat(choiceContext, owner, card);
-                }
-            }
-            foreach (RelicModel relic in owner.Relics.ToList())
-            {
-                if (relic is IEngineerUpgradeListener listener)
-                {
-                    await listener.OnEngineerCardUpgradedInCombat(choiceContext, owner, card);
-                }
-            }
-            if (owner.PlayerCombatState != null)
-            {
-                foreach (CardModel combatCard in owner.PlayerCombatState.AllCards.ToList())
-                {
-                    if (combatCard is IEngineerUpgradeListener listener)
-                    {
-                        await listener.OnEngineerCardUpgradedInCombat(choiceContext, owner, card);
-                    }
-                }
+                try { await listener.OnEngineerCardUpgradedInCombat(choiceContext, owner, card); }
+                catch (Exception ex) { Log.Error($"[TheEngineer] Error in power upgrade listener {power.GetType().Name}: {ex}"); }
             }
         }
-        catch (Exception ex)
+        foreach (RelicModel relic in owner.Relics.ToList())
         {
-            Log.Error($"[TheEngineer] Error in upgrade listeners: {ex}");
+            if (owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding) return;
+            if (relic is IEngineerUpgradeListener listener)
+            {
+                try { await listener.OnEngineerCardUpgradedInCombat(choiceContext, owner, card); }
+                catch (Exception ex) { Log.Error($"[TheEngineer] Error in relic upgrade listener {relic.GetType().Name}: {ex}"); }
+            }
+        }
+        if (owner.PlayerCombatState != null)
+        {
+            foreach (CardModel combatCard in owner.PlayerCombatState.AllCards.ToList())
+            {
+                if (owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding) return;
+                if (combatCard is IEngineerUpgradeListener listener)
+                {
+                    try { await listener.OnEngineerCardUpgradedInCombat(choiceContext, owner, card); }
+                    catch (Exception ex) { Log.Error($"[TheEngineer] Error in card upgrade listener {combatCard.GetType().Name}: {ex}"); }
+                }
+            }
         }
     }
 
@@ -432,7 +460,7 @@ public static class EngineerHooks
         CardModel? cardSource = null,
         bool actuallyConsumed = true)
     {
-        if (amountSpent <= 0 || owner.Creature.CombatState == null)
+        if (amountSpent <= 0 || owner.Creature.CombatState == null || owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding)
         {
             return;
         }
@@ -442,6 +470,7 @@ public static class EngineerHooks
 
         foreach (PowerModel power in owner.Creature.Powers.ToList())
         {
+            if (owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding) return;
             if (power is IEngineerTorqueSpentListener listener)
             {
                 try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent, cardSource, actuallyConsumed); }
@@ -450,6 +479,7 @@ public static class EngineerHooks
         }
         foreach (RelicModel relic in owner.Relics.ToList())
         {
+            if (owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding) return;
             if (relic is IEngineerTorqueSpentListener listener)
             {
                 try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent, cardSource, actuallyConsumed); }
@@ -460,6 +490,7 @@ public static class EngineerHooks
         {
             foreach (CardModel combatCard in owner.PlayerCombatState.AllCards.ToList())
             {
+                if (owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding) return;
                 if (combatCard is IEngineerTorqueSpentListener listener)
                 {
                     try { await listener.OnEngineerTorqueSpent(choiceContext, owner, amountSpent, cardSource, actuallyConsumed); }

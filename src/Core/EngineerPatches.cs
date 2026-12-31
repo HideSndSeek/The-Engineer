@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Godot;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Ancients;
@@ -28,8 +29,11 @@ using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Nodes.RestSite;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
+using MegaCrit.Sts2.Core.Nodes.Screens.Blitz;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
+using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
+using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
 using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 using MegaCrit.Sts2.Core.Nodes.Screens.StatsScreen;
@@ -49,8 +53,9 @@ namespace TheEngineer.Core;
 
 internal static class EngineerTextureCache
 {
-    private static readonly Dictionary<string, Texture2D?> Cache = new();
-    private static readonly Dictionary<string, Texture2D?> MippedCardCache = new();
+    private static readonly object SyncLock = new();
+    private static readonly Dictionary<string, Texture2D> Cache = new();
+    private static readonly Dictionary<string, Texture2D> MippedCardCache = new();
 
     public static Texture2D? Load(string path)
     {
@@ -58,13 +63,16 @@ internal static class EngineerTextureCache
         {
             return null;
         }
-        if (Cache.TryGetValue(path, out var existing))
+        lock (SyncLock)
         {
-            if (existing == null || GodotObject.IsInstanceValid(existing))
+            if (Cache.TryGetValue(path, out var existing))
             {
-                return existing;
+                if (GodotObject.IsInstanceValid(existing))
+                {
+                    return existing;
+                }
+                Cache.Remove(path);
             }
-            Cache.Remove(path);
         }
         Texture2D? tex = null;
         try
@@ -78,14 +86,20 @@ internal static class EngineerTextureCache
         {
             Log.Warn($"[TheEngineer] Failed to load texture {path}: {ex.Message}");
         }
-        Cache[path] = tex;
+        if (tex != null && GodotObject.IsInstanceValid(tex))
+        {
+            lock (SyncLock)
+            {
+                Cache[path] = tex;
+            }
+        }
         return tex;
     }
 
     /// <summary>
     /// Returns a GPU-mipmapped copy of a high-res texture (card portraits 1000x760/606x852,
-    /// HD potions 160x160) so Godot's downscaled UI slots render with razor-sharp
-    /// trilinear+anisotropic filtering instead of un-mipmapped bilinear aliasing!
+    /// HD potions 160x160, 256x256 icons, and articulated character rig parts) so Godot's downscaled
+    /// UI slots render with razor-sharp trilinear+anisotropic filtering instead of bilinear aliasing!
     /// </summary>
     public static Texture2D? LoadMipmapped(string path)
     {
@@ -93,24 +107,26 @@ internal static class EngineerTextureCache
         {
             return null;
         }
-        if (MippedCardCache.TryGetValue(path, out var existing))
+        lock (SyncLock)
         {
-            if (existing == null || GodotObject.IsInstanceValid(existing))
+            if (MippedCardCache.TryGetValue(path, out var existing))
             {
-                return existing;
+                if (GodotObject.IsInstanceValid(existing))
+                {
+                    return existing;
+                }
+                MippedCardCache.Remove(path);
             }
-            MippedCardCache.Remove(path);
         }
         Texture2D? raw = Load(path);
         if (raw == null)
         {
-            MippedCardCache[path] = null;
             return null;
         }
         Texture2D result = raw;
         try
         {
-            Image? img = raw.GetImage();
+            using Image? img = raw.GetImage();
             if (img != null)
             {
                 if (img.IsCompressed())
@@ -132,7 +148,13 @@ internal static class EngineerTextureCache
             Log.Warn($"[TheEngineer] Mipmap generation skipped for {path}: {ex.Message}");
             result = raw;
         }
-        MippedCardCache[path] = result;
+        if (GodotObject.IsInstanceValid(result))
+        {
+            lock (SyncLock)
+            {
+                MippedCardCache[path] = result;
+            }
+        }
         return result;
     }
 
@@ -215,7 +237,7 @@ internal static class EngineerSerializationCachePatch
         }
 
         bool changed = false;
-        foreach (Type t in Assembly.GetExecutingAssembly().GetTypes())
+        foreach (Type t in Assembly.GetExecutingAssembly().GetTypes().OrderBy(x => x.FullName, StringComparer.Ordinal))
         {
             if (t.IsAbstract || t.IsInterface || !typeof(AbstractModel).IsAssignableFrom(t))
             {
@@ -249,9 +271,16 @@ internal static class EngineerSerializationCachePatch
 [HarmonyPatch(typeof(CardCmd), "Upgrade", new[] { typeof(IEnumerable<CardModel>), typeof(CardPreviewStyle) })]
 internal static class EngineerCardUpgradeHookPatch
 {
-    private static void Prefix(IEnumerable<CardModel> cards, out List<CardModel> __state)
+    private static void Prefix(ref IEnumerable<CardModel> cards, out List<CardModel> __state)
     {
-        __state = cards.Where(c => c != null && c.IsUpgradable).ToList();
+        if (cards == null)
+        {
+            __state = new List<CardModel>();
+            return;
+        }
+        var materialized = cards as IList<CardModel> ?? cards.ToList();
+        cards = materialized;
+        __state = materialized.Where(c => c != null && c.IsUpgradable).ToList();
     }
 
     private static void Postfix(List<CardModel> __state)
@@ -267,7 +296,40 @@ internal static class EngineerCardUpgradeHookPatch
     }
 }
 
-// 6. Track Cog plays and Upgraded card plays per turn
+// 6. Track Cog plays and Upgraded card plays per turn (snapshot IsUpgraded BEFORE OnPlay to match QualityControl/PatentPending!)
+internal static class EngineerCardPlaySnapshot
+{
+    private sealed class Flag { public bool WasUpgraded; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CardPlay, Flag> Snapshots = new();
+
+    internal static void Record(CardPlay cardPlay, bool isUpgraded)
+    {
+        Snapshots.GetOrCreateValue(cardPlay).WasUpgraded = isUpgraded;
+    }
+
+    internal static bool ConsumeWasUpgraded(CardPlay cardPlay, bool fallback)
+    {
+        if (Snapshots.TryGetValue(cardPlay, out Flag? f))
+        {
+            Snapshots.Remove(cardPlay);
+            return f.WasUpgraded;
+        }
+        return fallback;
+    }
+}
+
+[HarmonyPatch(typeof(MegaCrit.Sts2.Core.Hooks.Hook), "BeforeCardPlayed")]
+internal static class EngineerGlobalBeforeCardPlayedPatch
+{
+    private static void Prefix(CardPlay cardPlay)
+    {
+        if (cardPlay?.Card != null)
+        {
+            EngineerCardPlaySnapshot.Record(cardPlay, cardPlay.Card.IsUpgraded);
+        }
+    }
+}
+
 [HarmonyPatch(typeof(MegaCrit.Sts2.Core.Hooks.Hook), "AfterCardPlayed")]
 internal static class EngineerGlobalAfterCardPlayedPatch
 {
@@ -284,7 +346,7 @@ internal static class EngineerGlobalAfterCardPlayedPatch
         {
             tracker.CogsPlayedThisCombat++;
         }
-        if (card.IsUpgraded)
+        if (EngineerCardPlaySnapshot.ConsumeWasUpgraded(cardPlay!, card.IsUpgraded))
         {
             tracker.PlayedUpgradedCardThisTurn = true;
         }
@@ -352,19 +414,23 @@ internal static class EngineerCardPortraitFilterPatch
     {
         try
         {
-            if (__instance?.Model is not EngineerCardModel)
+            if (__instance == null)
             {
                 return;
             }
+            // Always reset TextureFilter on pooled/recycled NCard instances so vanilla atlas portraits never bleed!
+            var filter = __instance.Model is EngineerCardModel
+                ? CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic
+                : CanvasItem.TextureFilterEnum.ParentNode;
             TextureRect? p = PortraitRef(__instance);
             if (p != null && GodotObject.IsInstanceValid(p))
             {
-                p.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+                p.TextureFilter = filter;
             }
             TextureRect? ap = AncientPortraitRef(__instance);
             if (ap != null && GodotObject.IsInstanceValid(ap))
             {
-                ap.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+                ap.TextureFilter = filter;
             }
         }
         catch (Exception ex)
@@ -414,6 +480,12 @@ internal static class EngineerYummyCookieHelper
     internal const string CookieIconPath = "res://images/relics/yummy_cookie_engineer.png";
     internal const string CookieOutlinePath = "res://images/relics/yummy_cookie_engineer_outline.png";
 
+    private static readonly FieldInfo? CachedRandomCharField = AccessTools.Field(typeof(YummyCookie), "_cachedRandomCharacter");
+    private static readonly PropertyInfo? IconBaseNameProp = AccessTools.Property(typeof(RelicModel), "IconBaseName");
+
+    [ThreadStatic]
+    private static bool _evaluatingBaseName;
+
     internal static bool IsEngineerCookie(RelicModel relic)
     {
         if (relic is not YummyCookie cookie) return false;
@@ -421,8 +493,16 @@ internal static class EngineerYummyCookieHelper
         {
             return cookie.Owner.Character is Engineer;
         }
-        var cachedField = AccessTools.Field(typeof(YummyCookie), "_cachedRandomCharacter");
-        return cachedField?.GetValue(null) is Engineer;
+        object? cached = CachedRandomCharField?.GetValue(null);
+        if (cached == null && !_evaluatingBaseName && IconBaseNameProp != null)
+        {
+            // Force lazy initialization of YummyCookie._cachedRandomCharacter BEFORE deciding whether to intercept get_Icon/get_PackedIconPath!
+            _evaluatingBaseName = true;
+            try { _ = IconBaseNameProp.GetValue(cookie); }
+            finally { _evaluatingBaseName = false; }
+            cached = CachedRandomCharField?.GetValue(null);
+        }
+        return cached is Engineer;
     }
 }
 
@@ -435,6 +515,48 @@ internal static class EngineerYummyCookieIconBaseNamePatch
         {
             __result = EngineerYummyCookieHelper.CookieBaseName;
         }
+    }
+}
+
+[HarmonyPatch(typeof(RelicModel), "get_PackedIconPath")]
+internal static class EngineerYummyCookiePackedIconPathPatch
+{
+    private static bool Prefix(RelicModel __instance, ref string __result)
+    {
+        if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
+        {
+            __result = EngineerYummyCookieHelper.CookieIconPath;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(RelicModel), "get_PackedIconOutlinePath")]
+internal static class EngineerYummyCookiePackedOutlinePathPatch
+{
+    private static bool Prefix(RelicModel __instance, ref string __result)
+    {
+        if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
+        {
+            __result = EngineerYummyCookieHelper.CookieOutlinePath;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(RelicModel), "get_BigIconPath")]
+internal static class EngineerYummyCookieBigIconPathPatch
+{
+    private static bool Prefix(RelicModel __instance, ref string __result)
+    {
+        if (EngineerYummyCookieHelper.IsEngineerCookie(__instance))
+        {
+            __result = EngineerYummyCookieHelper.CookieIconPath;
+            return false;
+        }
+        return true;
     }
 }
 
@@ -512,17 +634,17 @@ internal static class EngineerRelicFilterPatch
                 return;
             }
             RelicModel? model = ModelRef(__instance);
-            if (model is not EngineerRelicModel && (model == null || !EngineerYummyCookieHelper.IsEngineerCookie(model)))
-            {
-                return;
-            }
+            bool isEng = model is EngineerRelicModel || (model != null && EngineerYummyCookieHelper.IsEngineerCookie(model));
+            var filter = isEng
+                ? CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic
+                : CanvasItem.TextureFilterEnum.ParentNode;
             if (__instance.Icon != null && GodotObject.IsInstanceValid(__instance.Icon))
             {
-                __instance.Icon.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+                __instance.Icon.TextureFilter = filter;
             }
             if (__instance.Outline != null && GodotObject.IsInstanceValid(__instance.Outline))
             {
-                __instance.Outline.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+                __instance.Outline.TextureFilter = filter;
             }
         }
         catch (Exception ex)
@@ -679,17 +801,20 @@ internal static class EngineerPotionFilterPatch
     {
         try
         {
-            if (__instance == null || !__instance.IsNodeReady() || ModelRef(__instance) is not EngineerPotionModel)
+            if (__instance == null || !__instance.IsNodeReady())
             {
                 return;
             }
+            var filter = ModelRef(__instance) is EngineerPotionModel
+                ? CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic
+                : CanvasItem.TextureFilterEnum.ParentNode;
             if (__instance.Image != null && GodotObject.IsInstanceValid(__instance.Image))
             {
-                __instance.Image.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+                __instance.Image.TextureFilter = filter;
             }
             if (__instance.Outline != null && GodotObject.IsInstanceValid(__instance.Outline))
             {
-                __instance.Outline.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+                __instance.Outline.TextureFilter = filter;
             }
         }
         catch (Exception ex)
@@ -792,14 +917,17 @@ internal static class EngineerPowerFilterPatch
     {
         try
         {
-            if (__instance == null || !__instance.IsNodeReady() || ModelRef(__instance) is not EngineerPowerModel)
+            if (__instance == null || !__instance.IsNodeReady())
             {
                 return;
             }
+            var filter = ModelRef(__instance) is EngineerPowerModel
+                ? CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic
+                : CanvasItem.TextureFilterEnum.ParentNode;
             TextureRect? icon = IconRef(__instance);
             if (icon != null && GodotObject.IsInstanceValid(icon))
             {
-                icon.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+                icon.TextureFilter = filter;
             }
         }
         catch (Exception ex)
@@ -938,16 +1066,30 @@ internal static class EngineerCreatureAnimTriggerPatch
 [HarmonyPatch(typeof(NCreature), "StartDeathAnim")]
 internal static class EngineerCreatureStartDeathAnimPatch
 {
-    private static void Postfix(NCreature __instance, ref float __result)
+    private static void Prefix(NCreature __instance, out bool __state)
     {
-        if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer")
+        __state = __instance.Visuals != null
+            && __instance.Visuals.Name == (StringName)"Engineer"
+            && (__instance.DeathAnimationTask == null || __instance.DeathAnimationTask.IsCompleted);
+    }
+
+    private static void Postfix(NCreature __instance, bool __state, ref float __result)
+    {
+        if (!__state || __instance.Visuals == null || __instance.Visuals.Name != (StringName)"Engineer")
         {
-            EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, "Dead");
-            // Ensure combat awaits our full 1.05s multi-beat death collapse before opening Game Over!
-            if (__result < 1.05f)
-            {
-                __result = 1.05f;
-            }
+            return;
+        }
+        // Vanilla StartDeathAnim only runs PlayDeath & RemoveFormVfx inside `if (_spineAnimator != null)`.
+        if (__instance.Entity?.Player != null)
+        {
+            try { SfxCmd.PlayDeath(__instance.Entity.Player); } catch { }
+            try { __instance.Visuals.RemoveFormVfx(); } catch { }
+        }
+        EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, "Dead");
+        // Ensure combat awaits our full 1.05s multi-beat death collapse before opening Game Over!
+        if (__result < 1.05f)
+        {
+            __result = 1.05f;
         }
     }
 }
@@ -1016,7 +1158,7 @@ internal static class EngineerCreatureImmediatelySetIdlePatch
     {
         if (__instance.Visuals != null && __instance.Visuals.Name == (StringName)"Engineer")
         {
-            EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, "Idle");
+            EngineerVisualsAnimator.PlayTrigger(__instance.Visuals, "ForceIdle");
         }
     }
 }
@@ -1063,14 +1205,18 @@ internal static class EngineerPowerRemovedVisualPatch
     private static void Postfix(NCreature __instance) => EngineerTorqueAuraSync.Sync(__instance);
 }
 
-[HarmonyPatch(typeof(CreatureCmd), "GainBlock", new[] { typeof(Creature), typeof(decimal), typeof(ValueProp), typeof(CardPlay), typeof(bool) })]
+[HarmonyPatch(typeof(Creature), "GainBlockInternal")]
 internal static class EngineerGainBlockVisualPatch
 {
-    private static void Postfix(Creature creature, decimal amount)
+    private static void Postfix(Creature __instance, decimal amount)
     {
-        if (amount > 0m && creature?.Player?.Character is Engineer)
+        if (amount > 0m
+            && __instance.Player?.Character is Engineer
+            && CombatManager.Instance.IsInProgress
+            && !CombatManager.Instance.IsEnding
+            && !__instance.IsDead)
         {
-            NCreatureVisuals? visuals = EngineerVisualsAnimator.GetCombatVisuals(creature);
+            NCreatureVisuals? visuals = EngineerVisualsAnimator.GetCombatVisuals(__instance);
             if (visuals != null)
             {
                 EngineerVisualsAnimator.PlayTrigger(visuals, "Block");
@@ -1101,7 +1247,7 @@ internal static class EngineerRestSiteFlipXPatch
         if (__instance.Name == (StringName)"EngineerRestSite"
             && __instance.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
         {
-            EngineerVisualsAnimator.SetFacingFlipped(rig, true);
+            EngineerVisualsAnimator.ToggleFacingFlipped(rig);
         }
     }
 }
@@ -1181,17 +1327,16 @@ internal static class EngineerMerchantReadyPatch
         {
             return true;
         }
-        if (__instance.GetChildCount() == 0)
+        // IMPORTANT: child 0 is GroundShadow, child 1 is Visuals! Resolve "Visuals" explicitly!
+        Node2D? rig = __instance.GetNodeOrNull<Node2D>("Visuals")
+            ?? (__instance.GetChildCount() > 0 ? __instance.GetChild(0) as Node2D : null);
+        if (rig == null)
         {
             return false;
         }
-        Node child = __instance.GetChild(0);
-        if (child.GetClass() != "SpineSprite")
+        if (rig.GetClass() != "SpineSprite")
         {
-            if (child is Node2D n2d)
-            {
-                EngineerVisualsAnimator.AttachLiveRig(n2d, isCombat: false, isRestSite: false);
-            }
+            EngineerVisualsAnimator.AttachLiveRig(rig, isCombat: false, isRestSite: false);
             return false;
         }
         return true;
@@ -1207,23 +1352,21 @@ internal static class EngineerMerchantPlayAnimPatch
         {
             return true;
         }
-        if (__instance.GetChildCount() == 0)
+        Node2D? rig = __instance.GetNodeOrNull<Node2D>("Visuals")
+            ?? (__instance.GetChildCount() > 0 ? __instance.GetChild(0) as Node2D : null);
+        if (rig == null)
         {
             return false;
         }
-        Node child = __instance.GetChild(0);
-        if (child.GetClass() != "SpineSprite")
+        if (rig.GetClass() != "SpineSprite")
         {
-            if (child is Node2D rig)
+            if (string.Equals(anim, "die", StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals(anim, "die", StringComparison.OrdinalIgnoreCase))
-                {
-                    EngineerVisualsAnimator.PlayTriggerOnRig(rig, "DeadImmediate", isCombat: false);
-                }
-                else if (string.Equals(anim, "relaxed_loop", StringComparison.OrdinalIgnoreCase))
-                {
-                    EngineerVisualsAnimator.PlayTriggerOnRig(rig, "Relaxed", isCombat: false);
-                }
+                EngineerVisualsAnimator.PlayTriggerOnRig(rig, "DeadImmediate", isCombat: false);
+            }
+            else if (string.Equals(anim, "relaxed_loop", StringComparison.OrdinalIgnoreCase))
+            {
+                EngineerVisualsAnimator.PlayTriggerOnRig(rig, "Relaxed", isCombat: false);
             }
             return false;
         }
@@ -1235,12 +1378,17 @@ internal static class EngineerCharSelectBgAttachHelper
 {
     private static readonly AccessTools.FieldRef<NCharacterSelectScreen, Control> BgContainerRef =
         AccessTools.FieldRefAccess<NCharacterSelectScreen, Control>("_bgContainer");
+    private static readonly AccessTools.FieldRef<NDreadScreen, Control> DreadBgRef =
+        AccessTools.FieldRefAccess<NDreadScreen, Control>("_bgContainer");
+    private static readonly AccessTools.FieldRef<NBlitzScreen, Control> BlitzBgRef =
+        AccessTools.FieldRefAccess<NBlitzScreen, Control>("_bgContainer");
+    private static readonly AccessTools.FieldRef<NMultiplayerLoadGameScreen, Control> MpLoadBgRef =
+        AccessTools.FieldRefAccess<NMultiplayerLoadGameScreen, Control>("_bgContainer");
 
-    internal static void HookContainer(NCharacterSelectScreen screen)
+    internal static void HookBgContainer(Control? bgContainer)
     {
         try
         {
-            Control? bgContainer = BgContainerRef(screen);
             if (bgContainer == null || !GodotObject.IsInstanceValid(bgContainer))
             {
                 return;
@@ -1256,7 +1404,7 @@ internal static class EngineerCharSelectBgAttachHelper
                     }
                 }));
             }
-            TryAttach(screen);
+            TryAttachInContainer(bgContainer);
         }
         catch (Exception ex)
         {
@@ -1264,11 +1412,10 @@ internal static class EngineerCharSelectBgAttachHelper
         }
     }
 
-    internal static void TryAttach(NCharacterSelectScreen screen)
+    internal static void TryAttachInContainer(Control? bgContainer)
     {
         try
         {
-            Control? bgContainer = BgContainerRef(screen);
             if (bgContainer == null || !GodotObject.IsInstanceValid(bgContainer))
             {
                 return;
@@ -1284,6 +1431,26 @@ internal static class EngineerCharSelectBgAttachHelper
         catch (Exception ex)
         {
             Log.Warn($"[TheEngineer] Failed to attach Live2D char select bg animator: {ex.Message}");
+        }
+    }
+
+    internal static void HookContainer(NCharacterSelectScreen screen) => HookBgContainer(BgContainerRef(screen));
+    internal static void TryAttach(NCharacterSelectScreen screen) => TryAttachInContainer(BgContainerRef(screen));
+    internal static void HookDread(NDreadScreen screen) => HookBgContainer(DreadBgRef(screen));
+    internal static void HookBlitz(NBlitzScreen screen) => HookBgContainer(BlitzBgRef(screen));
+    internal static void HookMpLoad(NMultiplayerLoadGameScreen screen) => HookBgContainer(MpLoadBgRef(screen));
+
+    internal static void ScaleButtonContainerIfCrowded(Control? container)
+    {
+        if (container == null || !GodotObject.IsInstanceValid(container))
+        {
+            return;
+        }
+        int count = container.GetChildCount();
+        if (count > 7)
+        {
+            float scale = Math.Clamp(7.2f / count, 0.72f, 1.0f);
+            container.Scale = new Vector2(scale, scale);
         }
     }
 }
@@ -1306,27 +1473,63 @@ internal static class EngineerCharSelectBgOpenPatch
     private static void Postfix(NCharacterSelectScreen __instance) => EngineerCharSelectBgAttachHelper.TryAttach(__instance);
 }
 
-// 14. Character Select Button Scaling when 7+ characters exist
+[HarmonyPatch(typeof(NDreadScreen), "_Ready")]
+internal static class EngineerDreadBgReadyPatch
+{
+    private static void Postfix(NDreadScreen __instance) => EngineerCharSelectBgAttachHelper.HookDread(__instance);
+}
+
+[HarmonyPatch(typeof(NBlitzScreen), "_Ready")]
+internal static class EngineerBlitzBgReadyPatch
+{
+    private static void Postfix(NBlitzScreen __instance) => EngineerCharSelectBgAttachHelper.HookBlitz(__instance);
+}
+
+[HarmonyPatch(typeof(NMultiplayerLoadGameScreen), "_Ready")]
+internal static class EngineerMpLoadBgReadyPatch
+{
+    private static void Postfix(NMultiplayerLoadGameScreen __instance) => EngineerCharSelectBgAttachHelper.HookMpLoad(__instance);
+}
+
+// 14. Character Select Button Scaling when 7+ characters exist (Standard, Dread, Blitz, Custom Run)
 [HarmonyPatch(typeof(NCharacterSelectScreen), "InitCharacterButtons")]
 internal static class EngineerCharSelectFitPatch
 {
     private static readonly AccessTools.FieldRef<NCharacterSelectScreen, Control> ContainerRef =
         AccessTools.FieldRefAccess<NCharacterSelectScreen, Control>("_charButtonContainer");
 
-    private static void Postfix(NCharacterSelectScreen __instance)
-    {
-        Control? container = ContainerRef(__instance);
-        if (container == null)
-        {
-            return;
-        }
-        int count = container.GetChildCount();
-        if (count > 7)
-        {
-            float scale = Math.Clamp(7.2f / count, 0.72f, 1.0f);
-            container.Scale = new Vector2(scale, scale);
-        }
-    }
+    private static void Postfix(NCharacterSelectScreen __instance) =>
+        EngineerCharSelectBgAttachHelper.ScaleButtonContainerIfCrowded(ContainerRef(__instance));
+}
+
+[HarmonyPatch(typeof(NDreadScreen), "InitCharacterButtons")]
+internal static class EngineerDreadFitPatch
+{
+    private static readonly AccessTools.FieldRef<NDreadScreen, Control> ContainerRef =
+        AccessTools.FieldRefAccess<NDreadScreen, Control>("_charButtonContainer");
+
+    private static void Postfix(NDreadScreen __instance) =>
+        EngineerCharSelectBgAttachHelper.ScaleButtonContainerIfCrowded(ContainerRef(__instance));
+}
+
+[HarmonyPatch(typeof(NBlitzScreen), "InitCharacterButtons")]
+internal static class EngineerBlitzFitPatch
+{
+    private static readonly AccessTools.FieldRef<NBlitzScreen, Control> ContainerRef =
+        AccessTools.FieldRefAccess<NBlitzScreen, Control>("_charButtonContainer");
+
+    private static void Postfix(NBlitzScreen __instance) =>
+        EngineerCharSelectBgAttachHelper.ScaleButtonContainerIfCrowded(ContainerRef(__instance));
+}
+
+[HarmonyPatch(typeof(NCustomRunScreen), "InitCharacterButtons")]
+internal static class EngineerCustomRunFitPatch
+{
+    private static readonly AccessTools.FieldRef<NCustomRunScreen, Control> ContainerRef =
+        AccessTools.FieldRefAccess<NCustomRunScreen, Control>("_charButtonContainer");
+
+    private static void Postfix(NCustomRunScreen __instance) =>
+        EngineerCharSelectBgAttachHelper.ScaleButtonContainerIfCrowded(ContainerRef(__instance));
 }
 
 // 15. Card Library Pool Filter Button
@@ -1449,14 +1652,14 @@ internal static class EngineerArchaicToothPatch
 }
 
 // 18. Touch of Orobas Refinement: Pocket Wrench -> Masterwork Wrench
-[HarmonyPatch(typeof(TouchOfOrobas), "GetUpgradedStarterRelic")]
+[HarmonyPatch(typeof(TouchOfOrobas), "RefinementUpgrades", MethodType.Getter)]
 internal static class EngineerTouchOfOrobasPatch
 {
-    private static void Postfix(RelicModel starterRelic, ref RelicModel __result)
+    private static void Postfix(ref Dictionary<ModelId, RelicModel> __result)
     {
-        if (starterRelic is PocketWrench)
+        if (__result != null)
         {
-            __result = ModelDb.Relic<MasterworkWrench>();
+            __result[ModelDb.Relic<PocketWrench>().Id] = ModelDb.Relic<MasterworkWrench>();
         }
     }
 }
@@ -1581,7 +1784,6 @@ internal static class EngineerCombatWonEpochPatch
                 }
             }
         }
-        SaveManager.Instance.SaveProgressFile();
         return false;
     }
 }

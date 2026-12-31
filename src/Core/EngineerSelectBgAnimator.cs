@@ -23,8 +23,11 @@ public static class EngineerSelectBgAnimator
         {
             return;
         }
-        root.SetMeta(AttachedMeta, true);
-
+        SceneTree? tree = root.GetTree();
+        if (tree == null)
+        {
+            return;
+        }
         Control? liveStage = root.GetNodeOrNull<Control>("LiveStage");
         TextureRect? backdrop = root.GetNodeOrNull<TextureRect>("LiveStage/Backdrop");
         Node2D? artOverlay = root.GetNodeOrNull<Node2D>("LiveStage/ArtOverlayLayer");
@@ -33,6 +36,7 @@ public static class EngineerSelectBgAnimator
         {
             return;
         }
+        root.SetMeta(AttachedMeta, true);
 
         ShaderMaterial? mat = backdrop.Material as ShaderMaterial;
 
@@ -91,12 +95,6 @@ public static class EngineerSelectBgAnimator
         float hoverGlow = 0f;
         bool wasHoveringInteractive = false;
         float hoverBurstCooldown = 0f;
-
-        SceneTree? tree = root.GetTree();
-        if (tree == null)
-        {
-            return;
-        }
 
         Callable tick = default;
         tick = Callable.From(() =>
@@ -365,10 +363,19 @@ public static class EngineerSelectBgAnimator
         tree.Connect(SceneTree.SignalName.ProcessFrame, tick);
         root.Connect(Node.SignalName.TreeExiting, Callable.From(() =>
         {
-            if (GodotObject.IsInstanceValid(tree) && tree.IsConnected(SceneTree.SignalName.ProcessFrame, tick))
+            Callable.From(() =>
             {
-                tree.Disconnect(SceneTree.SignalName.ProcessFrame, tick);
-            }
+                bool stillInTree = GodotObject.IsInstanceValid(root) && root.IsInsideTree();
+                if (stillInTree) return;
+                if (GodotObject.IsInstanceValid(root) && root.HasMeta(AttachedMeta))
+                {
+                    root.RemoveMeta(AttachedMeta);
+                }
+                if (GodotObject.IsInstanceValid(tree) && tree.IsConnected(SceneTree.SignalName.ProcessFrame, tick))
+                {
+                    tree.Disconnect(SceneTree.SignalName.ProcessFrame, tick);
+                }
+            }).CallDeferred();
         }));
     }
 }

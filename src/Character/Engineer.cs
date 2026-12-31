@@ -70,7 +70,7 @@ public sealed class Engineer : CharacterModel
 
     public override string DeathSfx => "event:/sfx/characters/defect/defect_die";
 
-    public override string CharacterTransitionSfx => "event:/sfx/ui/wipe_defect";
+    public override string CharacterTransitionSfx => "event:/sfx/ui/wipe_ironclad";
 
     protected override IEnumerable<string> ExtraAssetPaths => new[]
     {
@@ -94,7 +94,6 @@ public sealed class Engineer : CharacterModel
         "res://images/characters/engineer/rig/eng_expr_focus.png",
         "res://images/characters/engineer/rig/eng_expr_happy.png",
         "res://images/characters/engineer/rig/eng_expr_cozy.png",
-        "res://images/characters/engineer/rig/eng_expr_tired.png",
         "res://images/characters/engineer/rig/eng_expr_wince.png",
         "res://images/characters/engineer/rig/eng_expr_sleep.png",
         "res://images/characters/engineer/rig/eng_expr_dead.png",

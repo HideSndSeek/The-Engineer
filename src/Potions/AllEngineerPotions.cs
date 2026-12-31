@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -38,7 +39,7 @@ public sealed class TorqueOil : EngineerPotionModel
     {
         AssertValidForTargetedPotion(target);
         EngineerCardVfx.PlayOverclockSurge(target);
-        await EngineerHooks.GainTorque(choiceContext, target!, DynamicVars["TorquePower"].BaseValue, target, null);
+        await EngineerHooks.GainTorque(choiceContext, target!, DynamicVars["TorquePower"].BaseValue, Owner.Creature, null);
     }
 }
 
@@ -67,6 +68,10 @@ public sealed class TinkersFlask : EngineerPotionModel
             if (picked.IsUpgradable)
             {
                 await EngineerHooks.UpgradeCardAsync(choiceContext, picked);
+            }
+            if (CombatManager.Instance.IsOverOrEnding || Owner.Creature.IsDead || picked.Pile == null || !picked.Pile.Type.IsCombatPile())
+            {
+                return;
             }
             int copies = DynamicVars.Cards.IntValue;
             for (int i = 0; i < copies; i++)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
@@ -99,14 +100,9 @@ public sealed class BulkheadPower : EngineerPowerModel
 // Counterweight (REDESIGNED): Your next X card(s) played this turn cost 0 (modeled on vanilla FreeAttackPower / Swivel).
 public sealed class CounterweightPower : EngineerPowerModel
 {
-    private sealed class Data
-    {
-        public readonly HashSet<CardPlay> SeenPlays = new(ReferenceEqualityComparer.Instance);
-    }
-
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
-    protected override object InitInternalData() => new Data();
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.ForEnergy(this) };
 
     public override bool TryModifyEnergyCostInCombatLate(CardModel card, decimal originalCost, out decimal modifiedCost)
     {
@@ -123,23 +119,16 @@ public sealed class CounterweightPower : EngineerPowerModel
         return true;
     }
 
-    public override Task BeforeCardPlayed(CardPlay cardPlay)
+    public override async Task BeforeCardPlayed(CardPlay cardPlay)
     {
         if (cardPlay?.Card?.Owner?.Creature == Owner
             && cardPlay.PlayIndex == 0
             && !cardPlay.IsAutoPlay
             && !cardPlay.Card.EnergyCost.CostsX)
         {
-            GetInternalData<Data>().SeenPlays.Add(cardPlay);
+            Flash();
+            await PowerCmd.Decrement(this);
         }
-        return Task.CompletedTask;
-    }
-
-    public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
-    {
-        if (cardPlay == null || !GetInternalData<Data>().SeenPlays.Remove(cardPlay)) return;
-        Flash();
-        await PowerCmd.Decrement(this);
     }
 
     public override async Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
@@ -220,8 +209,11 @@ public sealed class PrecisionLathePower : EngineerPowerModel
     public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
     {
         if (player != Owner.Player) return;
-        Flash();
-        await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, player, Amount);
+        int upgraded = await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, player, Amount);
+        if (upgraded > 0)
+        {
+            Flash();
+        }
     }
 }
 
@@ -253,6 +245,15 @@ public sealed class QualityControlPower : EngineerPowerModel
         Flash();
         await CreatureCmd.GainBlock(Owner, Amount, ValueProp.Unpowered, null);
     }
+
+    public override Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (participants.Contains(Owner))
+        {
+            GetInternalData<Data>().SeenPlays.Clear();
+        }
+        return Task.CompletedTask;
+    }
 }
 
 // Scrap Compactor: Whenever a card is Exhausted, gain X Torque.
@@ -260,7 +261,11 @@ public sealed class ScrapCompactorPower : EngineerPowerModel
 {
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+    {
+        HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
+        HoverTipFactory.FromPower<TorquePower>()
+    };
 
     public override async Task AfterCardExhausted(PlayerChoiceContext choiceContext, CardModel card, bool causedByEthereal)
     {
@@ -330,13 +335,13 @@ public sealed class SynchronizedGearsPower : EngineerPowerModel
     public override PowerStackType StackType => PowerStackType.Counter;
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[] { HoverTipFactory.FromPower<TorquePower>() };
 
-    // Static re-entrancy guard prevents infinite feedback loops when 2+ Engineers both hold Synchronized Gears!
-    private static int _propagationDepth;
+    // Per-async-flow re-entrancy guard prevents infinite feedback loops when 2+ Engineers hold Synchronized Gears without blocking concurrent co-op turns!
+    private static readonly AsyncLocal<int> PropagationDepth = new();
 
     public override async Task AfterPowerAmountChanged(PlayerChoiceContext choiceContext, PowerModel power, decimal amount, Creature? applier, CardModel? cardSource)
     {
-        if (_propagationDepth > 0 || power is not TorquePower || power.Owner != Owner || amount <= 0m || CombatState == null) return;
-        _propagationDepth++;
+        if (PropagationDepth.Value > 0 || power is not TorquePower || power.Owner != Owner || amount <= 0m || CombatState == null) return;
+        PropagationDepth.Value++;
         try
         {
             var allies = CombatState.PlayerCreatures.Where(c => c != Owner && c.IsAlive).ToList();
@@ -352,7 +357,7 @@ public sealed class SynchronizedGearsPower : EngineerPowerModel
         }
         finally
         {
-            _propagationDepth--;
+            PropagationDepth.Value--;
         }
     }
 }
@@ -385,6 +390,15 @@ public sealed class ClockworkFormPower : EngineerPowerModel
         Flash();
         await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner.Player, 1, exclude: cardPlay.Card);
         await EngineerHooks.GainTorque(choiceContext, Owner, Amount, Owner, null);
+    }
+
+    public override Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (participants.Contains(Owner))
+        {
+            GetInternalData<Data>().SeenPlays.Clear();
+        }
+        return Task.CompletedTask;
     }
 }
 
@@ -440,8 +454,8 @@ public sealed class ProductionSurgePower : EngineerPowerModel
 
     public override async Task AfterCardGeneratedForCombat(CardModel card, Player? creator)
     {
-        if (card.Owner.Creature != Owner) return;
-        if (card.IsUpgradable)
+        if (card?.Owner?.Creature != Owner || Owner.IsDead || CombatManager.Instance.IsOverOrEnding) return;
+        if (!card.IsUpgraded && card.IsUpgradable)
         {
             Flash();
             await EngineerHooks.UpgradeCardAsync(new BlockingPlayerChoiceContext(), card);
@@ -500,16 +514,18 @@ public sealed class ScrapyardPower : EngineerPowerModel
     public override async Task AfterCardExhausted(PlayerChoiceContext choiceContext, CardModel card, bool causedByEthereal)
     {
         if (card.Owner.Creature != Owner || CombatState == null || Owner.Player == null) return;
-        Flash();
         if (card is Cog)
         {
-            if (CombatState.HittableEnemies.Any())
+            var targets = CombatState.HittableEnemies.ToList();
+            if (targets.Count > 0)
             {
-                await CreatureCmd.Damage(choiceContext, CombatState.HittableEnemies.ToList(), Amount, ValueProp.Unpowered, Owner);
+                Flash();
+                await CreatureCmd.Damage(choiceContext, targets, Amount, ValueProp.Unpowered, Owner);
             }
         }
         else
         {
+            Flash();
             await EngineerHooks.CreateCogs(Owner.Player, CombatState, PileType.Hand, CogCount, upgraded: true);
         }
     }
@@ -549,6 +565,15 @@ public sealed class PatentPendingPower : EngineerPowerModel
         Flash();
         await PlayerCmd.GainEnergy(Amount, Owner.Player);
         await EngineerHooks.CreateCogs(Owner.Player, CombatState, PileType.Hand, Amount, upgraded: true);
+    }
+
+    public override Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (participants.Contains(Owner))
+        {
+            GetInternalData<Data>().SeenPlays.Clear();
+        }
+        return Task.CompletedTask;
     }
 }
 
@@ -606,6 +631,15 @@ public sealed class MasterAssemblyPower : EngineerPowerModel
             await EngineerHooks.GainTorque(choiceContext, ally, Amount, Owner, null);
         }
     }
+
+    public override Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (participants.Contains(Owner))
+        {
+            GetInternalData<Data>().SeenPlays.Clear();
+        }
+        return Task.CompletedTask;
+    }
 }
 
 // Liquid Brass (Potion Buff): Whenever you play a Cog this combat, Upgrade X random cards in your Hand.
@@ -621,7 +655,10 @@ public sealed class LiquidBrassPower : EngineerPowerModel
         {
             return;
         }
-        Flash();
-        await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner.Player, Amount);
+        int upgraded = await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner.Player, Amount);
+        if (upgraded > 0)
+        {
+            Flash();
+        }
     }
 }

@@ -16,9 +16,9 @@ public sealed class EngineerCardPool : CardPoolModel
 
     public override string CardFrameMaterialPath => "card_frame_engineer";
 
-    public override Color DeckEntryCardColor => new Color("26A69A");
+    public override Color DeckEntryCardColor => new Color("D88CFF");
 
-    public override Color EnergyOutlineColor => new Color("143A37");
+    public override Color EnergyOutlineColor => new Color("321445");
 
     public override bool IsColorless => false;
 
