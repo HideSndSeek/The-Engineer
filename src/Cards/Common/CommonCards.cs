@@ -524,36 +524,51 @@ public sealed class OilSlick : EngineerCardModel
     }
 }
 
-// 19. Salvage (REDESIGNED): 0E Skill. Exhaust a card in your Hand. Upgrade 1 [2] random card(s) in your Hand and gain 2 [3] Torque.
+// 19. Salvage (REDESIGNED): 1E Skill. Draw 1 card. Exhaust up to 1 [2] card(s) from your Discard Pile. Gain 5 Block for each card Exhausted.
 public sealed class Salvage : EngineerCardModel
 {
+    public override bool GainsBlock => true;
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
-        new DynamicVar("Upgrades", 1m),
-        new PowerVar<TorquePower>(2m)
+        new CardsVar(1),
+        new DynamicVar("ExhaustCount", 1m),
+        new BlockVar(5m, ValueProp.Move)
     };
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
-        HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
-        HoverTipFactory.FromPower<TorquePower>()
+        HoverTipFactory.FromKeyword(CardKeyword.Exhaust)
     };
-    public Salvage() : base(0, CardType.Skill, CardRarity.Common, TargetType.Self) { }
+    public Salvage() : base(1, CardType.Skill, CardRarity.Common, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        var prefs = new CardSelectorPrefs(SelectionScreenPrompt, 1);
-        CardModel? picked = (await CardSelectCmd.FromHand(choiceContext, Owner, prefs, null, this)).FirstOrDefault();
-        if (picked != null && await CardCmd.Exhaust(choiceContext, picked) != null)
+        await CardPileCmd.Draw(choiceContext, DynamicVars.Cards.IntValue, Owner);
+        var discardCards = PileType.Discard.GetPile(Owner).Cards.ToList();
+        if (discardCards.Count == 0)
         {
-            await EngineerHooks.UpgradeRandomCardsInHandAsync(choiceContext, Owner, DynamicVars["Upgrades"].IntValue, exclude: this);
-            await EngineerHooks.GainTorque(choiceContext, Owner.Creature, DynamicVars["TorquePower"].BaseValue, Owner.Creature, this);
+            return;
+        }
+        int maxSelect = Math.Min(DynamicVars["ExhaustCount"].IntValue, discardCards.Count);
+        var prefs = new CardSelectorPrefs(SelectionScreenPrompt, 0, maxSelect);
+        var picked = (await CardSelectCmd.FromSimpleGrid(choiceContext, discardCards, Owner, prefs)).ToList();
+        int exhausted = 0;
+        foreach (CardModel card in picked)
+        {
+            if (card.Pile?.Type != PileType.Discard) continue;
+            if (await CardCmd.Exhaust(choiceContext, card) != null)
+            {
+                exhausted++;
+            }
+        }
+        for (int i = 0; i < exhausted; i++)
+        {
+            await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
         }
     }
 
     protected override void OnUpgrade()
     {
-        DynamicVars["Upgrades"].UpgradeValueBy(1m);
-        DynamicVars["TorquePower"].UpgradeValueBy(1m);
+        DynamicVars["ExhaustCount"].UpgradeValueBy(1m);
     }
 }
 
