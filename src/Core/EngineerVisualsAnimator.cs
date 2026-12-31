@@ -1412,15 +1412,17 @@ public static class EngineerVisualsAnimator
 
             if (st.Context == RigContext.RestSite)
             {
-                // Gentle seated breathing & sway anchored directly to the campfire log (zero floating!)
-                float sb = Mathf.Sin(t * (st.IsRestSleeping ? 1.15f : 1.65f));
+                // Cozy curled-up catgirl breathing & kitten-like sleep rise/fall grounded right beside the campfire!
+                float sb = Mathf.Sin(t * (st.IsRestSleeping ? 1.12f : 1.60f));
                 float ss = Mathf.Sin(t * 0.85f + 0.35f);
                 float pokeHop = st.ActiveAction == ActionKind.RestPoke ? rdy : 0f;
+                float breathX = st.IsRestSleeping ? 0.012f : 0.008f;
+                float breathY = st.IsRestSleeping ? 0.022f : 0.015f;
                 st.RigRoot.Position = st.BasePos + new Vector2(0f, pokeHop);
                 st.RigRoot.Scale = new Vector2(
-                    st.BaseScale.X * (1f - sb * 0.008f) * st.FacingSign,
-                    st.BaseScale.Y * (1f + sb * 0.015f));
-                st.PoseOverlay.RotationDegrees = ss * 1.2f;
+                    st.BaseScale.X * (1f - sb * breathX) * st.FacingSign,
+                    st.BaseScale.Y * (1f + sb * breathY));
+                st.PoseOverlay.RotationDegrees = ss * (st.IsRestSleeping ? 0.65f : 1.1f);
 
                 if (st.SeatedShadow != null && GodotObject.IsInstanceValid(st.SeatedShadow))
                 {
@@ -1973,10 +1975,13 @@ public static class EngineerVisualsAnimator
         if (st.VfxRoot == null || !GodotObject.IsInstanceValid(st.VfxRoot) || !st.VfxRoot.IsInsideTree()) return;
         Texture2D? tex = EngineerTextureCache.Load("res://images/vfx/engineer/eng_vfx_zzz.png");
         if (tex == null) return;
+        bool curledPoseActive = st.Context == RigContext.RestSite && st.RestSeatedPose != null;
+        float startY = curledPoseActive ? -112f : -165f;
+        float endY = curledPoseActive ? -202f : -260f;
         var z = new Sprite2D
         {
             Texture = tex,
-            Position = new Vector2(28f * st.FacingSign, -165f),
+            Position = new Vector2(28f * st.FacingSign, startY),
             Scale = new Vector2(0.14f, 0.14f),
             Modulate = new Color(1.0f, 0.94f, 0.80f, 0f)
         };
@@ -1984,7 +1989,7 @@ public static class EngineerVisualsAnimator
         if (tw == null) return;
         tw.TweenProperty(z, "modulate:a", 0.92f, 0.25);
         tw.Parallel().TweenProperty(z, "scale", new Vector2(0.36f, 0.36f), 1.45).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
-        tw.Parallel().TweenProperty(z, "position", new Vector2(72f * st.FacingSign, -260f), 1.45).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        tw.Parallel().TweenProperty(z, "position", new Vector2(72f * st.FacingSign, endY), 1.45).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
         tw.Parallel().TweenProperty(z, "rotation_degrees", 14f * st.FacingSign, 1.45);
         tw.TweenProperty(z, "modulate:a", 0f, 0.35);
         tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(z)) z.QueueFree(); }));

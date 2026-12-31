@@ -39,10 +39,10 @@ CANVAS_SIZE = 1024
 # Target height (in canonical 1024px canvas) for each pose slot so head & body scale stay 100% locked
 # with standing height = 800px (maps via CanonicalPoseCanvasHeight=864f -> 675px in Visuals local space).
 POSE_SPECS: Dict[str, Tuple[str, int]] = {
-    # Rest Site dedicated seated campfire poses (matches vanilla restsite_silent / restsite_ironclad)
-    "eng_rest_seated.png": ("images/characters/engineer/rest_site/eng_rest_seated.png", 660),
-    "eng_rest_sleep.png": ("images/characters/engineer/rest_site/eng_rest_sleep.png", 620),
-    "eng_rest_poke.png": ("images/characters/engineer/rest_site/eng_rest_poke.png", 675),
+    # Rest Site dedicated curled-up catgirl campfire poses (lower compact silhouette beside the fire, keeping 1:1 head scale!)
+    "eng_rest_seated.png": ("images/characters/engineer/rest_site/eng_rest_seated.png", 540),
+    "eng_rest_sleep.png": ("images/characters/engineer/rest_site/eng_rest_sleep.png", 460),
+    "eng_rest_poke.png": ("images/characters/engineer/rest_site/eng_rest_poke.png", 570),
     # 3-frame Death collapse (gradually drops height while preserving head/body scale!)
     "eng_pose_death_1.png": ("images/characters/engineer/poses/eng_pose_death_1.png", 610),
     "eng_pose_death_2.png": ("images/characters/engineer/poses/eng_pose_death_2.png", 470),
@@ -158,13 +158,13 @@ def derive_rest_site_shadow_and_rim(seated_canvas: Image.Image) -> Tuple[Image.I
     alpha = arr[:, :, 3] / 255.0
     ys, xs = np.where(alpha > 0.15)
 
-    # 1. Seated ground shadow ellipse beneath character footprint
+    # 1. Grounded curled-up oval contact shadow beneath catgirl, cloak & wrench
     shadow = np.zeros((CANVAS_SIZE, CANVAS_SIZE, 4), dtype=np.float32)
     if len(xs) > 0:
         cx = float(np.mean(xs))
-        rx = max(140.0, (float(xs.max() - xs.min()) * 0.52))
-        cy = CANVAS_SIZE - 26.0
-        ry = 48.0
+        rx = max(165.0, (float(xs.max() - xs.min()) * 0.54))
+        cy = CANVAS_SIZE - 24.0
+        ry = 44.0
         yy, xx = np.mgrid[0:CANVAS_SIZE, 0:CANVAS_SIZE].astype(np.float32)
         d = np.sqrt(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2)
         # Organic dry-brush edge ripple
