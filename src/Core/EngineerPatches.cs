@@ -44,6 +44,7 @@ using MegaCrit.Sts2.Core.Saves.Managers;
 using MegaCrit.Sts2.Core.ValueProps;
 using TheEngineer.Cards;
 using TheEngineer.Cards.BasicAndAncient;
+using TheEngineer.Cards.Rare;
 using TheEngineer.Character;
 using TheEngineer.Potions;
 using TheEngineer.Powers;
@@ -321,12 +322,54 @@ internal static class EngineerCardPlaySnapshot
 [HarmonyPatch(typeof(MegaCrit.Sts2.Core.Hooks.Hook), "BeforeCardPlayed")]
 internal static class EngineerGlobalBeforeCardPlayedPatch
 {
+    private static ulong _lastCastSfxMsec;
+
     private static void Prefix(CardPlay cardPlay)
     {
-        if (cardPlay?.Card != null)
+        CardModel? card = cardPlay?.Card;
+        if (card == null)
         {
-            EngineerCardPlaySnapshot.Record(cardPlay, cardPlay.Card.IsUpgraded);
+            return;
         }
+        EngineerCardPlaySnapshot.Record(cardPlay!, card.IsUpgraded);
+
+        // Automatically trigger Engineer's Cast / PowerUp animations & SFX on all non-Block Skills & Powers
+        // (matching vanilla StS2 cards that call CreatureCmd.TriggerAnim; Attacks & Block skills already animate via Attack/GainBlock).
+        Player? owner = card.Owner;
+        if (owner?.Character is not Engineer || owner.Creature.IsDead || !CombatManager.Instance.IsInProgress || CombatManager.Instance.IsEnding)
+        {
+            return;
+        }
+        if (card is PerpetualEngine or ClockworkForm)
+        {
+            return; // Already explicitly await CreatureCmd.TriggerAnim(..., "PowerUp", ...)
+        }
+        NCreatureVisuals? visuals = EngineerVisualsAnimator.GetCombatVisuals(owner.Creature);
+        if (visuals == null)
+        {
+            return;
+        }
+        if (card.Type == CardType.Power)
+        {
+            EngineerVisualsAnimator.PlayTrigger(visuals, "PowerUp");
+            TryPlayCastSfxThrottled(owner.Character.PowerUpSfx);
+        }
+        else if (card.Type == CardType.Skill && !card.GainsBlock)
+        {
+            EngineerVisualsAnimator.PlayTrigger(visuals, "Cast");
+            TryPlayCastSfxThrottled(owner.Character.CastSfx);
+        }
+    }
+
+    private static void TryPlayCastSfxThrottled(string sfxPath)
+    {
+        ulong now = Time.GetTicksMsec();
+        if (now - _lastCastSfxMsec < 140)
+        {
+            return;
+        }
+        _lastCastSfxMsec = now;
+        try { SfxCmd.Play(sfxPath); } catch { }
     }
 }
 

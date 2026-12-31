@@ -1,14 +1,14 @@
 [gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" uid="uid://dh4d0sqk21k6" path="res://src/Core/Nodes/Combat/NEnergyCounter.cs" id="1_script"]
-[ext_resource type="PackedScene" path="res://scenes/vfx/energy/defect/defect_energy_vfx_back.tscn" id="2_vfx_back"]
+[ext_resource type="PackedScene" path="res://scenes/vfx/energy/regent/regent_energy_vfx_back.tscn" id="2_vfx_back"]
 [ext_resource type="Material" uid="uid://ft58cpw2uxdl" path="res://materials/ui/energy_orb_dark.tres" id="3_dark"]
 [ext_resource type="Texture2D" path="res://images/ui/combat/energy_counters/engineer/engineer_orb_layer_1.png" id="4_layer1"]
 [ext_resource type="Texture2D" path="res://images/ui/combat/energy_counters/engineer/engineer_orb_layer_2.png" id="5_layer2"]
 [ext_resource type="Texture2D" path="res://images/ui/combat/energy_counters/engineer/engineer_orb_layer_3.png" id="6_layer3"]
 [ext_resource type="Texture2D" path="res://images/ui/combat/energy_counters/engineer/engineer_orb_layer_4.png" id="7_layer4"]
 [ext_resource type="Texture2D" path="res://images/ui/combat/energy_counters/engineer/engineer_orb_layer_5.png" id="8_layer5"]
-[ext_resource type="PackedScene" path="res://scenes/vfx/energy/defect/defect_energy_vfx_front.tscn" id="9_vfx_front"]
+[ext_resource type="PackedScene" path="res://scenes/vfx/energy/regent/regent_energy_vfx_front.tscn" id="9_vfx_front"]
 [ext_resource type="FontVariation" uid="uid://bg85h22rkxs6g" path="res://themes/kreon_bold_shared.tres" id="10_font"]
 [ext_resource type="Script" uid="uid://dtfio45agppyj" path="res://addons/mega_text/MegaLabel.cs" id="11_megalabel"]
 
@@ -28,7 +28,7 @@ metadata/_edit_group_ = true
 
 [node name="EnergyVfxBack" parent="." instance=ExtResource("2_vfx_back")]
 unique_name_in_owner = true
-modulate = Color(0.88, 0.52, 0.98, 0.92)
+modulate = Color(1.0, 0.78, 0.96, 0.92)
 position = Vector2(64, 64)
 
 [node name="Layers" type="Control" parent="."]
@@ -120,7 +120,7 @@ stretch_mode = 5
 
 [node name="EnergyVfxFront" parent="." instance=ExtResource("9_vfx_front")]
 unique_name_in_owner = true
-modulate = Color(1.0, 0.86, 0.56, 0.92)
+modulate = Color(1.0, 0.90, 0.82, 0.94)
 position = Vector2(64, 64)
 
 [node name="Label" type="Label" parent="."]

@@ -43,11 +43,11 @@ public sealed class PocketWrench : EngineerRelicModel
     }
 }
 
-// 2. Ancient Upgraded Starter Relic (Touch of Orobas):
+// 2. Upgraded Starter Relic (Touch of Orobas — Starter rarity matching vanilla BlackBlood/InfusedCore/RingOfTheDrake):
 // At the start of each combat, Upgrade ALL cards in your Hand and gain 3 Torque. At the start of each subsequent turn, gain 2 Torque.
 public sealed class MasterworkWrench : EngineerRelicModel
 {
-    public override RelicRarity Rarity => RelicRarity.Ancient;
+    public override RelicRarity Rarity => RelicRarity.Starter;
 
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
