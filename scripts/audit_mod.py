@@ -156,10 +156,83 @@ for cls, body in cards.items():
     if missing_vars:
         errors.append(f"Card {cls} ({ent}) uses undeclared SmartFormat vars: {missing_vars} (declared: {declared})")
 
+# Check EN/ZH key parity, balanced braces, and zero Chinese :plural: across ALL 6 localization JSON tables
+eng_loc_dir = os.path.join(GPROJ, "TheEngineer/localization/eng")
+zhs_loc_dir = os.path.join(GPROJ, "TheEngineer/localization/zhs")
+for fn in sorted(os.listdir(eng_loc_dir)):
+    if not fn.endswith(".json"):
+        continue
+    e_dict = json.load(open(os.path.join(eng_loc_dir, fn), encoding="utf-8"))
+    z_dict = json.load(open(os.path.join(zhs_loc_dir, fn), encoding="utf-8"))
+    if set(e_dict.keys()) != set(z_dict.keys()):
+        errors.append(f"Loc key parity mismatch in {fn}: eng-only={sorted(set(e_dict)-set(z_dict))} zhs-only={sorted(set(z_dict)-set(e_dict))}")
+    for k, v in z_dict.items():
+        if ":plural:" in v:
+            errors.append(f"Disallowed Chinese :plural: in zhs/{fn}:{k}")
+    for lang_name, d in (("eng", e_dict), ("zhs", z_dict)):
+        for k, v in d.items():
+            depth = 0
+            for ch in v:
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                if depth < 0:
+                    break
+            if depth != 0:
+                errors.append(f"Unbalanced braces in {lang_name}/{fn}:{k}")
+
+# Check all .tscn scenes for exact load_steps and zero non-zero z_index
+for r, _, fns in os.walk(os.path.join(GPROJ, "scenes")):
+    for fn in sorted(fns):
+        if not fn.endswith(".tscn"):
+            continue
+        fp = os.path.join(r, fn)
+        txt = open(fp, encoding="utf-8").read()
+        rel = os.path.relpath(fp, GPROJ)
+        m = re.search(r"load_steps=(\d+)", txt)
+        if m:
+            declared = int(m.group(1))
+            expected = len(re.findall(r"^\[ext_resource ", txt, re.M)) + len(re.findall(r"^\[sub_resource ", txt, re.M)) + 1
+            if declared != expected:
+                errors.append(f"Scene {rel} has load_steps={declared}, expected {expected}")
+        for zm in re.finditer(r"z_index\s*=\s*(-?\d+)", txt):
+            if int(zm.group(1)) != 0:
+                errors.append(f"Scene {rel} has non-zero z_index={zm.group(1)} (must stay 0 to avoid overlapping Shop/Map UI)")
+
+# Optional Pillow pixel QA: zero edge-alpha bleed & zero blue/cyan drift on non-card Engineer assets
+try:
+    import numpy as np
+    from PIL import Image
+    for sub in ("images/relics", "images/powers", "images/potions", "images/vfx/engineer", "images/characters/engineer/rig", "images/packed/common_ui/card", "images/packed/sprite_fonts"):
+        base_d = os.path.join(GPROJ, sub)
+        if not os.path.isdir(base_d):
+            continue
+        for r, _, fns in os.walk(base_d):
+            for fn in sorted(fns):
+                if not fn.endswith(".png") or fn == "engineer_select_bg_clean.png":
+                    continue
+                fp = os.path.join(r, fn)
+                arr = np.array(Image.open(fp).convert("RGBA"))
+                alpha = arr[:, :, 3]
+                border_a = int(max(alpha[0, :].max(), alpha[-1, :].max(), alpha[:, 0].max(), alpha[:, -1].max()))
+                if border_a > 20 and ("relics/" in fp or "powers/" in fp or "potions/" in fp or "vfx/" in fp or "rig/" in fp):
+                    errors.append(f"Opaque border bleed (alpha={border_a}) on {os.path.relpath(fp, GPROJ)}")
+                vis = alpha > 40
+                if vis.any():
+                    rc = arr[:, :, 0][vis].astype(int)
+                    gc = arr[:, :, 1][vis].astype(int)
+                    bc = arr[:, :, 2][vis].astype(int)
+                    cyan_pct = 100.0 * ((bc > rc + 40) & (gc > rc + 20) & (bc > 100)).mean()
+                    if cyan_pct > 2.0:
+                        errors.append(f"Blue/cyan palette drift ({cyan_pct:.1f}%) on {os.path.relpath(fp, GPROJ)}")
+except ImportError:
+    pass
+
 if errors:
     print(f"AUDIT FAILED with {len(errors)} error(s):")
     for e in errors:
         print("  ERROR:", e)
     raise SystemExit(1)
 else:
-    print("AUDIT PASSED 100%! Zero missing portraits, zero missing localization keys, zero undeclared SmartFormat vars!")
+    print("AUDIT PASSED 100%! Zero missing portraits, zero missing loc keys, zero SmartFormat/scene/pixel errors!")

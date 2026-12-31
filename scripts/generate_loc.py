@@ -867,4 +867,7 @@ def main():
     print(f"[LOC] Verified & generated all EN/ZH localization files (Cards: {len(CARDS)}, Relics: {len(RELICS)}, Potions: {len(POTIONS)}, Powers: {len(POWERS)}, Ancients: {len(ANCIENTS)})!")
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(
+        "DEPRECATED: godot_project/TheEngineer/localization/{eng,zhs}/*.json are now the authoritative source of truth "
+        "(updated through v1.0.20+). Do not run this legacy generator or it will overwrite newer card/relic/power text."
+    )
