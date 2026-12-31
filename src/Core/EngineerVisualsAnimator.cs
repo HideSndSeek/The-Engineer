@@ -88,6 +88,21 @@ public static class EngineerVisualsAnimator
         public ShaderMaterial? WrenchSlashMat;
         public Tween? SlashTween;
 
+        // Vanilla-StS2-parity Dedicated Multi-Pose & Seated Campfire Sprite Slots (all z_index = 0, auto-activated when PNGs exist!)
+        public Sprite2D? PoseOverlay;
+        public Sprite2D? SeatedShadow;
+        public Sprite2D? SeatedRimSprite;
+        public Texture2D?[] AttackPoses = Array.Empty<Texture2D?>();
+        public Texture2D?[] CastPoses = Array.Empty<Texture2D?>();
+        public Texture2D?[] DeathPoses = Array.Empty<Texture2D?>();
+        public Texture2D? BlockPose;
+        public Texture2D? HitPose;
+        public Texture2D? VictoryPose;
+        public Texture2D? RestSeatedPose;
+        public Texture2D? RestSleepPose;
+        public Texture2D? RestPokePose;
+        public Texture2D? MerchantIdlePose;
+
         public Node2D? TorqueAura;
         public Sprite2D? OuterGear;
         public Sprite2D? InnerGear;
@@ -262,6 +277,117 @@ public static class EngineerVisualsAnimator
         }
     }
 
+    private static Texture2D? TryLoadDedicatedPose(string resPath)
+    {
+        if (!ResourceLoader.Exists(resPath)) return null;
+        return EngineerTextureCache.LoadMipmapped(resPath);
+    }
+
+    private static Texture2D?[] LoadPoseSequence(string prefix, int maxFrames)
+    {
+        var list = new List<Texture2D?>(maxFrames);
+        bool any = false;
+        for (int i = 1; i <= maxFrames; i++)
+        {
+            Texture2D? tex = TryLoadDedicatedPose($"{prefix}_{i}.png");
+            list.Add(tex);
+            if (tex != null) any = true;
+        }
+        return any ? list.ToArray() : Array.Empty<Texture2D?>();
+    }
+
+    // Unified 1024x1024 floor-anchored canonical pose canvas: feet/floor at y=1024, 1.0 standing height = 800px -> 675px in Visuals local space (exact 1:1 match with the 15-part rig!)
+    private const float CanonicalPoseCanvasHeight = 864f;
+
+    private static void ConfigureBottomAnchoredPose(Sprite2D sprite, Texture2D tex, float targetHeightPx = CanonicalPoseCanvasHeight)
+    {
+        if (sprite.Texture != tex)
+        {
+            sprite.Texture = tex;
+            Vector2 sz = tex.GetSize();
+            if (sz.Y > 1f)
+            {
+                sprite.Centered = false;
+                sprite.Offset = new Vector2(-sz.X * 0.5f, -sz.Y);
+                float uniformScale = targetHeightPx / sz.Y;
+                sprite.Scale = new Vector2(uniformScale, uniformScale);
+            }
+        }
+    }
+
+    private static Texture2D? ResolveDedicatedActionPose(ArticulatedRigState st, out bool isFallenPose)
+    {
+        isFallenPose = false;
+
+        // 1. Dedicated Seated Campfire Pose (matches vanilla animations/rest_site/<char>/!)
+        if (st.Context == RigContext.RestSite && st.RestSeatedPose != null)
+        {
+            if (st.IsRestSleeping || st.RestHover == RestHoverMode.Heal)
+            {
+                return st.RestSleepPose ?? st.RestSeatedPose;
+            }
+            if (st.ActiveAction == ActionKind.RestPoke && st.RestPokePose != null)
+            {
+                return st.RestPokePose;
+            }
+            return st.RestSeatedPose;
+        }
+
+        // 2. Dedicated Merchant Relaxed Pose (matches vanilla animations/merchant/<char>/!)
+        if (st.Context == RigContext.Merchant && st.MerchantIdlePose != null && st.ActiveAction == ActionKind.None)
+        {
+            return st.MerchantIdlePose;
+        }
+
+        // 3. Dedicated Multi-Frame Combat Action & Death Poses (matches vanilla ironclad.skel & silent.skel!)
+        float u = (st.ActiveAction != ActionKind.None && st.ActionDuration > 0.001f)
+            ? Mathf.Clamp(st.ActionTime / st.ActionDuration, 0f, 1f)
+            : 0f;
+
+        if (st.IsDead && st.DeathPoses.Length > 0)
+        {
+            isFallenPose = true;
+            if (st.ActiveAction == ActionKind.Death)
+            {
+                if (u < 0.28f && st.DeathPoses.Length >= 1 && st.DeathPoses[0] != null) return st.DeathPoses[0];
+                if (u < 0.58f && st.DeathPoses.Length >= 2 && st.DeathPoses[1] != null) return st.DeathPoses[1];
+            }
+            for (int i = st.DeathPoses.Length - 1; i >= 0; i--)
+            {
+                if (st.DeathPoses[i] != null) return st.DeathPoses[i];
+            }
+        }
+
+        switch (st.ActiveAction)
+        {
+            case ActionKind.Attack when st.AttackPoses.Length > 0:
+            {
+                if (u < 0.24f && st.AttackPoses.Length >= 1 && st.AttackPoses[0] != null) return st.AttackPoses[0];
+                if (u < 0.37f && st.AttackPoses.Length >= 2 && st.AttackPoses[1] != null) return st.AttackPoses[1];
+                if (u < 0.66f && st.AttackPoses.Length >= 3 && st.AttackPoses[2] != null) return st.AttackPoses[2];
+                if (u < 0.86f && st.AttackPoses.Length >= 4 && st.AttackPoses[3] != null) return st.AttackPoses[3];
+                return null;
+            }
+            case ActionKind.Cast:
+            case ActionKind.PowerUp:
+            {
+                if (st.CastPoses.Length == 0) return null;
+                if (u < 0.22f && st.CastPoses.Length >= 1 && st.CastPoses[0] != null) return st.CastPoses[0];
+                if (u < 0.82f && st.CastPoses.Length >= 2 && st.CastPoses[1] != null) return st.CastPoses[1];
+                if (u < 0.82f && st.CastPoses.Length >= 1 && st.CastPoses[0] != null) return st.CastPoses[0];
+                return null;
+            }
+            case ActionKind.Block when st.BlockPose != null && u < 0.82f:
+                return st.BlockPose;
+            case ActionKind.Hit when st.HitPose != null && u < 0.72f:
+                return st.HitPose;
+            case ActionKind.Victory when st.VictoryPose != null && u >= 0.10f && u < 0.90f:
+                return st.VictoryPose;
+            default:
+                return null;
+        }
+    }
+
     public static void RegisterCombatCreature(Creature creature, NCreatureVisuals visuals)
     {
         if (creature == null || !GodotObject.IsInstanceValid(visuals)) return;
@@ -375,6 +501,70 @@ public static class EngineerVisualsAnimator
         RegisterClothMat(st.BackHairRPivot, "BackHairR", 0.85f, isTail: false);
         RegisterClothMat(st.RibbonLPivot, "RibbonL", 0.90f, isTail: false);
         RegisterClothMat(st.RibbonRPivot, "RibbonR", 0.85f, isTail: false);
+
+        // Preload any available dedicated multi-pose & seated campfire artwork (zero errors if not yet present!)
+        st.AttackPoses = isCombat ? LoadPoseSequence("res://images/characters/engineer/poses/eng_pose_atk", 4) : Array.Empty<Texture2D?>();
+        st.CastPoses = isCombat ? LoadPoseSequence("res://images/characters/engineer/poses/eng_pose_cast", 2) : Array.Empty<Texture2D?>();
+        st.DeathPoses = isCombat ? LoadPoseSequence("res://images/characters/engineer/poses/eng_pose_death", 3) : Array.Empty<Texture2D?>();
+        st.BlockPose = isCombat ? TryLoadDedicatedPose("res://images/characters/engineer/poses/eng_pose_block_1.png") : null;
+        st.HitPose = isCombat ? TryLoadDedicatedPose("res://images/characters/engineer/poses/eng_pose_hit_1.png") : null;
+        st.VictoryPose = isCombat ? TryLoadDedicatedPose("res://images/characters/engineer/poses/eng_pose_victory_1.png") : null;
+        st.RestSeatedPose = isRestSite ? TryLoadDedicatedPose("res://images/characters/engineer/rest_site/eng_rest_seated.png") : null;
+        st.RestSleepPose = isRestSite ? TryLoadDedicatedPose("res://images/characters/engineer/rest_site/eng_rest_sleep.png") : null;
+        st.RestPokePose = isRestSite ? TryLoadDedicatedPose("res://images/characters/engineer/rest_site/eng_rest_poke.png") : null;
+        st.MerchantIdlePose = (!isCombat && !isRestSite) ? TryLoadDedicatedPose("res://images/characters/engineer/merchant/eng_merchant_idle.png") : null;
+
+        bool hasAnyDedicatedPose = st.AttackPoses.Length > 0 || st.CastPoses.Length > 0 || st.DeathPoses.Length > 0
+            || st.BlockPose != null || st.HitPose != null || st.VictoryPose != null
+            || st.RestSeatedPose != null || st.MerchantIdlePose != null;
+
+        if (hasAnyDedicatedPose)
+        {
+            if (isRestSite)
+            {
+                Texture2D? seatShadowTex = TryLoadDedicatedPose("res://images/characters/engineer/rest_site/eng_rest_shadow.png");
+                if (seatShadowTex != null)
+                {
+                    st.SeatedShadow = new Sprite2D
+                    {
+                        Name = "SeatedShadow",
+                        Visible = false,
+                        TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+                        Position = Vector2.Zero
+                    };
+                    ConfigureBottomAnchoredPose(st.SeatedShadow, seatShadowTex);
+                    rigRoot.AddChild(st.SeatedShadow);
+                }
+            }
+
+            st.PoseOverlay = new Sprite2D
+            {
+                Name = "PoseOverlay",
+                Visible = false,
+                Material = sharedMat,
+                TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+                Position = Vector2.Zero
+            };
+            rigRoot.AddChild(st.PoseOverlay);
+
+            if (isRestSite)
+            {
+                Texture2D? seatRimTex = TryLoadDedicatedPose("res://images/characters/engineer/rest_site/eng_rest_rim_mask.png");
+                if (seatRimTex != null)
+                {
+                    st.SeatedRimSprite = new Sprite2D
+                    {
+                        Name = "SeatedRimMask",
+                        Visible = false,
+                        Material = AdditiveMaterial,
+                        TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+                        Position = Vector2.Zero
+                    };
+                    ConfigureBottomAnchoredPose(st.SeatedRimSprite, seatRimTex);
+                    rigRoot.AddChild(st.SeatedRimSprite);
+                }
+            }
+        }
 
         st.LegScaleY.Reset(isRestSite ? 0.86f : 1.0f);
         st.LegLRot.Reset(isRestSite ? 8f : 0f);
@@ -1156,10 +1346,69 @@ public static class EngineerVisualsAnimator
         float ah = st.AhogeRot.Step(tAhoge + ahogeInertia, 125f, 8.2f, dt);
 
         // ------------------------------------------------------------
-        // 5. APPLY CRISP 15-PART HIERARCHICAL BONE TRANSFORMS (ALL z_index = 0!)
+        // 5. APPLY CRISP 15-PART HIERARCHICAL BONE TRANSFORMS OR DEDICATED MULTI-POSE FRAME (ALL z_index = 0!)
         // ------------------------------------------------------------
-        st.RigRoot.Position = st.BasePos + new Vector2(rdx * st.FacingSign, rdy);
-        st.RigRoot.Scale = new Vector2(st.BaseScale.X * sqx * st.FacingSign, st.BaseScale.Y);
+        bool isFallenPose = false;
+        Texture2D? dedicatedPose = st.PoseOverlay != null ? ResolveDedicatedActionPose(st, out isFallenPose) : null;
+        bool usingDedicatedPose = dedicatedPose != null && st.PoseOverlay != null && GodotObject.IsInstanceValid(st.PoseOverlay);
+
+        if (usingDedicatedPose)
+        {
+            if (st.Hip != null) st.Hip.Visible = false;
+            st.PoseOverlay!.Visible = true;
+            ConfigureBottomAnchoredPose(st.PoseOverlay, dedicatedPose!);
+
+            if (st.Context == RigContext.RestSite)
+            {
+                // Gentle seated breathing & sway anchored directly to the campfire log (zero floating!)
+                float sb = Mathf.Sin(t * (st.IsRestSleeping ? 1.15f : 1.65f));
+                float ss = Mathf.Sin(t * 0.85f + 0.35f);
+                float pokeHop = st.ActiveAction == ActionKind.RestPoke ? rdy : 0f;
+                st.RigRoot.Position = st.BasePos + new Vector2(0f, pokeHop);
+                st.RigRoot.Scale = new Vector2(
+                    st.BaseScale.X * (1f - sb * 0.008f) * st.FacingSign,
+                    st.BaseScale.Y * (1f + sb * 0.015f));
+                st.PoseOverlay.RotationDegrees = ss * 1.2f;
+
+                if (st.SeatedShadow != null && GodotObject.IsInstanceValid(st.SeatedShadow))
+                {
+                    st.SeatedShadow.Visible = true;
+                }
+                if (st.SeatedRimSprite != null && GodotObject.IsInstanceValid(st.SeatedRimSprite))
+                {
+                    float flick = 0.78f + 0.14f * Mathf.Sin(t * 5.2f) + 0.08f * Mathf.Sin(t * 9.3f + 1.4f);
+                    st.SeatedRimSprite.Visible = st.CurrentCampfireGlow > 0.02f;
+                    st.SeatedRimSprite.RotationDegrees = st.PoseOverlay.RotationDegrees;
+                    st.SeatedRimSprite.Modulate = new Color(1.0f, 0.68f, 0.38f, st.CurrentCampfireGlow * 0.68f * flick);
+                }
+            }
+            else if (isFallenPose)
+            {
+                // Grounded dedicated Death collapse — stays flat on floor without artificial -84 deg rotation!
+                st.RigRoot.Position = st.BasePos + new Vector2(rdx * 0.35f * st.FacingSign, 10f);
+                st.RigRoot.Scale = new Vector2(st.BaseScale.X * st.FacingSign, st.BaseScale.Y);
+                st.PoseOverlay.RotationDegrees = 0f;
+            }
+            else
+            {
+                // Dedicated multi-frame Combat / Merchant pose with full dynamic lunge, hop & squash-stretch juice!
+                float dyMul = st.ActiveAction == ActionKind.Attack ? 0.55f : 1.0f;
+                float dxMul = st.ActiveAction == ActionKind.Attack ? 0.70f : 1.0f;
+                st.RigRoot.Position = st.BasePos + new Vector2(rdx * dxMul * st.FacingSign, rdy * dyMul);
+                st.RigRoot.Scale = new Vector2(st.BaseScale.X * sqx * st.FacingSign, st.BaseScale.Y * (2f - sqx));
+                st.PoseOverlay.RotationDegrees = 0f;
+            }
+        }
+        else
+        {
+            if (st.Hip != null) st.Hip.Visible = true;
+            if (st.PoseOverlay != null && GodotObject.IsInstanceValid(st.PoseOverlay)) st.PoseOverlay.Visible = false;
+            if (st.SeatedShadow != null && GodotObject.IsInstanceValid(st.SeatedShadow)) st.SeatedShadow.Visible = false;
+            if (st.SeatedRimSprite != null && GodotObject.IsInstanceValid(st.SeatedRimSprite)) st.SeatedRimSprite.Visible = false;
+
+            st.RigRoot.Position = st.BasePos + new Vector2(rdx * st.FacingSign, rdy);
+            st.RigRoot.Scale = new Vector2(st.BaseScale.X * sqx * st.FacingSign, st.BaseScale.Y);
+        }
 
         // Drive Spine-like root-pinned cloth/hair/tail wave inertia smoothly inside safe 20px border!
         for (int i = 0; i < st.ClothMats.Count; i++)
@@ -1169,9 +1418,12 @@ public static class EngineerVisualsAnimator
             cm.SetShaderParameter("bend_impulse", Mathf.Clamp(rawImp, -0.040f, 0.040f));
         }
 
-        // Drive painterly ground contact shadow (contracts on airborne hops, widens cleanly on Death collapse!)
+        // Drive painterly ground contact shadow (contracts on airborne hops, widens cleanly on Death collapse, hides if dedicated seated shadow is active!)
         if (st.GroundShadow != null && GodotObject.IsInstanceValid(st.GroundShadow))
         {
+            bool seatedShadowActive = usingDedicatedPose && st.Context == RigContext.RestSite
+                && st.SeatedShadow != null && GodotObject.IsInstanceValid(st.SeatedShadow);
+            st.GroundShadow.Visible = !seatedShadowActive;
             float airShrink = Mathf.Clamp(1f + rdy * 0.0065f, 0.70f, 1.05f);
             float deadWidenX = Mathf.Lerp(1f, 1.48f, dropBlend);
             float deadScaleY = Mathf.Lerp(1f, 0.88f, dropBlend);
