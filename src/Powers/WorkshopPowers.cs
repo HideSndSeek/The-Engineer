@@ -125,7 +125,10 @@ public sealed class CounterweightPower : EngineerPowerModel
 
     public override Task BeforeCardPlayed(CardPlay cardPlay)
     {
-        if (cardPlay?.Card?.Owner?.Creature == Owner && cardPlay.PlayIndex == 0 && !cardPlay.IsAutoPlay)
+        if (cardPlay?.Card?.Owner?.Creature == Owner
+            && cardPlay.PlayIndex == 0
+            && !cardPlay.IsAutoPlay
+            && !cardPlay.Card.EnergyCost.CostsX)
         {
             GetInternalData<Data>().SeenPlays.Add(cardPlay);
         }

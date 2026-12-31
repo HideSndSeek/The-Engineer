@@ -1346,10 +1346,11 @@ internal static class EngineerCardLibraryPatch
             {
                 return;
             }
-            if (AccessTools.Field(typeof(NCardLibrary), "_foolFilter")?.GetValue(__instance) is not NCardPoolFilter template)
+            NCardPoolFilter? template = AccessTools.Field(typeof(NCardLibrary), "_foolFilter")?.GetValue(__instance) as NCardPoolFilter
+                ?? AccessTools.Field(typeof(NCardLibrary), "_necrobinderFilter")?.GetValue(__instance) as NCardPoolFilter;
+            if (template == null)
             {
-                template = AccessTools.Field(typeof(NCardLibrary), "_necrobinderFilter")?.GetValue(__instance) as NCardPoolFilter;
-                if (template == null) return;
+                return;
             }
             var poolFilters = AccessTools.Field(typeof(NCardLibrary), "_poolFilters")?.GetValue(__instance) as Dictionary<NCardPoolFilter, Func<CardModel, bool>>;
             var charPoolFilters = AccessTools.Field(typeof(NCardLibrary), "_cardPoolFilters")?.GetValue(__instance) as Dictionary<CharacterModel, NCardPoolFilter>;
@@ -1498,9 +1499,10 @@ internal static class EngineerAncientDialoguePatch
                 var lines = list[i].Lines;
                 for (int j = 0; j < lines.Count - 1; j++)
                 {
-                    if (lines[j].LineText != null)
+                    LocString? lineText = lines[j].LineText;
+                    if (lineText != null)
                     {
-                        string key = lines[j].LineText.LocEntryKey;
+                        string key = lineText.LocEntryKey;
                         string prefix = key.Substring(0, key.LastIndexOf('.'));
                         lines[j].NextButtonText = new LocString("ancients", prefix + ".next");
                     }

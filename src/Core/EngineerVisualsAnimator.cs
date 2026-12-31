@@ -135,7 +135,6 @@ public static class EngineerVisualsAnimator
         public float LastBlockVfxTime = -10f;
         public float Elapsed;
 
-        public bool WrenchIsBehindTorso;
         // 20 Independent Spring-Damper Articulated Channels (incl. true 2-bone Shoulder + Elbow Left Arm!)
         public Spring1D RootDx, RootDy, BodyRot, SquashX;
         public Spring1D LegScaleY, LegLRot, LegRRot;

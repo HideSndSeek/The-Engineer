@@ -72,7 +72,7 @@
   "SCRAP_COMPACTOR_POWER.smartDescription": "每当有一张牌被[gold]消耗[/gold]，获得[blue]{Amount}[/blue]层[gold]扭矩[/gold]。",
   "SCRAP_COMPACTOR_POWER.title": "废料压机",
   "SYNCHRONIZED_GEARS_POWER.description": "每当你获得扭矩时，所有队友获得等量的扭矩。",
-  "SYNCHRONIZED_GEARS_POWER.smartDescription": "每当你获得[gold]扭矩[/gold]时，所有队友获得[blue]{Amount}[/blue]倍等量的[gold]扭矩[/gold]。",
+  "SYNCHRONIZED_GEARS_POWER.smartDescription": "每当你获得[gold]扭矩[/gold]时，所有队友获得等量[gold]扭矩[/gold]（叠加[blue]{Amount}[/blue]层）。",
   "SYNCHRONIZED_GEARS_POWER.title": "同步齿轮",
   "TORQUE_POWER.description": "使你打出的下一张攻击牌的伤害，或下一张获得格挡的牌的格挡值提高（双效牌两者同时生效）。",
   "TORQUE_POWER.smartDescription": "使{OnPlayer:你|[gold]{OwnerName}[/gold]}打出的下一张攻击牌的伤害，或下一张获得[gold]格挡[/gold]的牌的格挡值提高[blue]{Amount}[/blue]（双效牌同时生效）。",

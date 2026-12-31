@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" uid="uid://dh4d0sqk21k6" path="res://src/Core/Nodes/Combat/NEnergyCounter.cs" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/vfx/energy/defect/defect_energy_vfx_back.tscn" id="2_vfx_back"]

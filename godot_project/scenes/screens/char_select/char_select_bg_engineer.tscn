@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Texture2D" path="res://images/characters/engineer/rig/engineer_select_bg_clean.png" id="1_bg"]
 [ext_resource type="Shader" path="res://shaders/engineer_select_live.gdshader" id="2_shader"]
