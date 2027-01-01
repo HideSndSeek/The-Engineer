@@ -1430,6 +1430,22 @@ internal static class EngineerCharSelectBgAttachHelper
     private static readonly AccessTools.FieldRef<NMultiplayerLoadGameScreen, Control> MpLoadBgRef =
         AccessTools.FieldRefAccess<NMultiplayerLoadGameScreen, Control>("_bgContainer");
 
+    private static bool IsEngineerSelectBg(Node? node, out Control? ctrl)
+    {
+        ctrl = node as Control;
+        if (ctrl == null || !GodotObject.IsInstanceValid(ctrl))
+        {
+            return false;
+        }
+        // NOTE: NCharacterSelectScreen.SelectCharacter renames the bg node to "<Id.Entry>_bg"
+        // (e.g. "THEENGINEER_ENGINEER_bg"), so never rely solely on the original scene root name!
+        if (ctrl.Name == (StringName)"EngineerCharacterSelectBg")
+        {
+            return true;
+        }
+        return ctrl.GetNodeOrNull<TextureRect>("LiveStage/Backdrop") != null;
+    }
+
     internal static void HookBgContainer(Control? bgContainer)
     {
         try
@@ -1443,7 +1459,7 @@ internal static class EngineerCharSelectBgAttachHelper
                 bgContainer.SetMeta("eng_bg_watcher", true);
                 bgContainer.Connect(Node.SignalName.ChildEnteredTree, Callable.From((Node child) =>
                 {
-                    if (child is Control ctrl && ctrl.Name == (StringName)"EngineerCharacterSelectBg")
+                    if (IsEngineerSelectBg(child, out Control? ctrl) && ctrl != null)
                     {
                         EngineerSelectBgAnimator.Attach(ctrl);
                     }
@@ -1467,7 +1483,7 @@ internal static class EngineerCharSelectBgAttachHelper
             }
             foreach (Node child in bgContainer.GetChildren())
             {
-                if (child is Control ctrl && ctrl.Name == (StringName)"EngineerCharacterSelectBg")
+                if (IsEngineerSelectBg(child, out Control? ctrl) && ctrl != null)
                 {
                     EngineerSelectBgAnimator.Attach(ctrl);
                 }

@@ -97,8 +97,9 @@ public sealed class Engineer : CharacterModel
         "res://images/characters/engineer/rig/eng_expr_wince.png",
         "res://images/characters/engineer/rig/eng_expr_sleep.png",
         "res://images/characters/engineer/rig/eng_expr_dead.png",
-        "res://images/characters/engineer/rig/sel_expr_blink.png",
-        "res://images/characters/engineer/rig/sel_expr_happy.png"
+        "res://images/characters/engineer/engineer_select_bg_wide.png",
+        "res://images/characters/engineer/rig/sel_flow_mask.png",
+        "res://images/characters/engineer/rig/sel_expr_blink_clean.png"
     };
 
     public override List<string> GetArchitectAttackVfx() => new List<string>
