@@ -321,17 +321,13 @@ public static class EngineerVisualsAnimator
     {
         isFallenPose = false;
 
-        // 1. Dedicated Seated Campfire Pose (matches vanilla animations/rest_site/<char>/!)
+        // 1. Dedicated Side-Lying Donut-Curled Sleeping Campfire Pose (always peaceful sleep, no poke reaction!)
+        if (st.Context == RigContext.RestSite && st.RestSleepPose != null)
+        {
+            return st.RestSleepPose;
+        }
         if (st.Context == RigContext.RestSite && st.RestSeatedPose != null)
         {
-            if (st.IsRestSleeping || st.RestHover == RestHoverMode.Heal)
-            {
-                return st.RestSleepPose ?? st.RestSeatedPose;
-            }
-            if (st.ActiveAction == ActionKind.RestPoke && st.RestPokePose != null)
-            {
-                return st.RestPokePose;
-            }
             return st.RestSeatedPose;
         }
 
@@ -556,7 +552,7 @@ public static class EngineerVisualsAnimator
 
         bool hasAnyDedicatedPose = st.AttackPoses.Length > 0 || st.CastPoses.Length > 0 || st.DeathPoses.Length > 0
             || st.BlockPose != null || st.HitPose != null || st.VictoryPose != null
-            || st.RestSeatedPose != null || st.MerchantIdlePose != null;
+            || st.RestSleepPose != null || st.RestSeatedPose != null || st.MerchantIdlePose != null;
 
         if (hasAnyDedicatedPose)
         {
@@ -1418,17 +1414,14 @@ public static class EngineerVisualsAnimator
 
             if (st.Context == RigContext.RestSite)
             {
-                // Cozy curled-up catgirl breathing & kitten-like sleep rise/fall grounded right beside the campfire!
-                float sb = Mathf.Sin(t * (st.IsRestSleeping ? 1.12f : 1.60f));
-                float ss = Mathf.Sin(t * 0.85f + 0.35f);
-                float pokeHop = st.ActiveAction == ActionKind.RestPoke ? rdy : 0f;
-                float breathX = st.IsRestSleeping ? 0.012f : 0.008f;
-                float breathY = st.IsRestSleeping ? 0.022f : 0.015f;
-                st.RigRoot.Position = st.BasePos + new Vector2(0f, pokeHop);
+                // Peaceful side-lying donut-curled kitten sleeping breath grounded beside the campfire!
+                float sb = Mathf.Sin(t * 1.12f);
+                float ss = Mathf.Sin(t * 0.78f + 0.35f);
+                st.RigRoot.Position = st.BasePos;
                 st.RigRoot.Scale = new Vector2(
-                    st.BaseScale.X * (1f - sb * breathX) * st.FacingSign,
-                    st.BaseScale.Y * (1f + sb * breathY));
-                st.PoseOverlay.RotationDegrees = ss * (st.IsRestSleeping ? 0.65f : 1.1f);
+                    st.BaseScale.X * (1f - sb * 0.012f) * st.FacingSign,
+                    st.BaseScale.Y * (1f + sb * 0.022f));
+                st.PoseOverlay.RotationDegrees = ss * 0.65f;
 
                 if (st.SeatedShadow != null && GodotObject.IsInstanceValid(st.SeatedShadow))
                 {
@@ -1436,9 +1429,7 @@ public static class EngineerVisualsAnimator
                 }
                 if (st.SeatedRimSprite != null && GodotObject.IsInstanceValid(st.SeatedRimSprite))
                 {
-                    Texture2D? matchedRim = dedicatedPose == st.RestSleepPose
-                        ? st.RestSleepRimMask
-                        : (dedicatedPose == st.RestPokePose ? (st.RestPokeRimMask ?? st.RestSeatedRimMask) : st.RestSeatedRimMask);
+                    Texture2D? matchedRim = st.RestSleepRimMask ?? st.RestSeatedRimMask;
                     if (matchedRim != null && st.CurrentCampfireGlow > 0.02f)
                     {
                         ConfigureBottomAnchoredPose(st.SeatedRimSprite, matchedRim);
@@ -1794,21 +1785,14 @@ public static class EngineerVisualsAnimator
     public static void SetRestSiteHover(Node2D rigRoot, string? optionId)
     {
         var st = EnsureState(rigRoot, isCombat: false, isRestSite: true);
-        if (st == null || st.IsRestSleeping || st.IsDead) return;
+        if (st == null || st.IsDead) return;
+        // Dedicated donut-curled sleep pose stays peacefully asleep beside the fire without hover interruptions.
+        if (st.RestSleepPose != null) return;
+        if (st.IsRestSleeping) return;
         if (string.IsNullOrEmpty(optionId)) { st.RestHover = RestHoverMode.None; return; }
         string id = optionId.ToUpperInvariant();
         if (id == "HEAL") st.RestHover = RestHoverMode.Heal;
-        else if (id == "SMITH")
-        {
-            if (st.RestHover != RestHoverMode.Smith)
-            {
-                st.EarTimerL = 0f; st.EarTimerR = 0.04f;
-                SpawnDirectionalSparks(st.VfxRoot, new Vector2(85f * st.FacingSign, -75f),
-                    new Vector2(0.3f * st.FacingSign, -1f), 8, 150f,
-                    new Color(1.0f, 0.88f, 0.54f, 1f), new Color(1.0f, 0.65f, 0.94f, 0f));
-            }
-            st.RestHover = RestHoverMode.Smith;
-        }
+        else if (id == "SMITH") st.RestHover = RestHoverMode.Smith;
         else st.RestHover = RestHoverMode.Other;
     }
 
@@ -1829,20 +1813,13 @@ public static class EngineerVisualsAnimator
             SpawnStarBurst(st.VfxRoot, new Vector2(0f, -20f), 16, 120f, new Color(1.0f, 0.86f, 0.62f, 1f));
             SpawnFloatingZzz(st);
         }
-        // Vanilla characters do not play an extra hammering/tinkering animation on Smith or other Rest Site options!
     }
 
     public static void PlayRestSiteReaction(Node2D rigRoot) => PlayRestSiteOption(rigRoot, null);
 
     public static void PlayRestSitePoke(Node2D rigRoot)
     {
-        var st = EnsureState(rigRoot, isCombat: false, isRestSite: true);
-        if (st == null || st.IsDead) return;
-        st.IsRestSleeping = false;
-        SetForcedExpr(st, ExprKind.Wince, 0.22f);
-        TriggerFlash(st, new Color(1.0f, 0.84f, 0.96f, 1f), 0.24f);
-        StartAction(st, ActionKind.RestPoke, 0.58f);
-        SpawnStarBurst(st.VfxRoot, new Vector2(0f, -65f), 12, 145f, new Color(1.0f, 0.78f, 0.94f, 1f));
+        // Campfire sleep-only mode: clicking the sleeping catgirl intentionally does not wake or poke-react.
     }
 
     public static void PlayTriggerOnRig(Node2D rigRoot, string trigger, bool isCombat = true)

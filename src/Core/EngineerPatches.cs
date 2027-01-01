@@ -1339,13 +1339,10 @@ internal static class EngineerRestSiteOptionReactionPatch
 [HarmonyPatch(typeof(NRestSiteCharacter), "Shake")]
 internal static class EngineerRestSiteShakePatch
 {
-    private static void Postfix(NRestSiteCharacter __instance)
+    private static bool Prefix(NRestSiteCharacter __instance)
     {
-        if (__instance.Name == (StringName)"EngineerRestSite"
-            && __instance.GetNodeOrNull<Node2D>("Visuals") is Node2D rig)
-        {
-            EngineerVisualsAnimator.PlayRestSitePoke(rig);
-        }
+        // Sleep-only campfire pose: ignore clicks on Engineer at the campfire (no shake or poke feedback).
+        return __instance.Name != (StringName)"EngineerRestSite";
     }
 }
 
