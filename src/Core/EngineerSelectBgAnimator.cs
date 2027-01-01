@@ -4,13 +4,13 @@ using Godot;
 namespace TheEngineer.Core;
 
 /// <summary>
-/// Vanilla-matched living Character Select animator for char_select_bg_engineer.tscn (v5):
-/// - Viewport-accurate framing compensating for NCharacterSelectScreenBg's 1.10x–1.27x parent scale
-///   so Engineer's head, cat ears, ahoge, giant starlight wrench & cat tail stay 100% framed
-///   with generous cosmic headroom across 16:9, 16:10, 21:9, and 4:3 displays.
-/// - Organic flowing lavender hair, ahoge, skirt ribbon & cat tail wind physics driven in shader.
-/// - Calm vanilla-Spine breathing loop + UV-locked pixel-exact eye blink + elastic cat-ear twitch.
-/// - Subtle 2.5D mouse parallax & tasteful interactive starlight reaction on ears / wrench / gauntlet.
+/// Vanilla-matched living Character Select animator for char_select_bg_engineer.tscn (v5.2):
+/// - Zero layout thrashing: sets liveStage.Size ONCE on attach and caches viewport-to-local
+///   transforms, only recomputing when viewport dimensions or parent canvas transform change.
+/// - Zero per-frame StringName allocations & zero synchronous GetLocalMousePosition() flush.
+/// - Smooth clamped delta-time accumulation pushed via shader anim_time uniform for silky 60fps.
+/// - Cohesive zero-tear hair flow, curved pivot cat-tail wag, elastic cat-ear spring twitch,
+///   calm Spine-style breathing, pixel-exact eye blink, and tasteful 2.5D mouse parallax.
 /// </summary>
 public static class EngineerSelectBgAnimator
 {
@@ -22,6 +22,14 @@ public static class EngineerSelectBgAnimator
     // the left cosmic sky absorbs the crop while Engineer + giant wrench + tail stay 100% visible!
     private const float HorizontalAlign = 0.68f;
     private const float ShakeOverscan = 1.038f;
+
+    // Cached StringNames to avoid per-frame Godot Variant/StringName marshaling overhead
+    private static readonly StringName ParamAnimTime = new("anim_time");
+    private static readonly StringName ParamRevealFlash = new("reveal_flash");
+    private static readonly StringName ParamHoverGlow = new("hover_glow");
+    private static readonly StringName ParamBlinkAmount = new("blink_amount");
+    private static readonly StringName ParamEarTwitchL = new("ear_twitch_l");
+    private static readonly StringName ParamEarTwitchR = new("ear_twitch_r");
 
     // Interactive hotspots in 2180x1200 wide-canvas UV coordinates
     private static readonly Vector2 WrenchUv = new(1838f / ArtWidth, 306f / ArtHeight);
@@ -47,6 +55,13 @@ public static class EngineerSelectBgAnimator
         }
         root.SetMeta(AttachedMeta, true);
 
+        // Set fixed art-space Control size ONCE on attach (never dirty Control layout per frame!)
+        Vector2 fixedArtSize = new(ArtWidth, ArtHeight);
+        if (Mathf.Abs(liveStage.Size.X - ArtWidth) > 0.5f || Mathf.Abs(liveStage.Size.Y - ArtHeight) > 0.5f)
+        {
+            liveStage.Size = fixedArtSize;
+        }
+
         ShaderMaterial? mat = backdrop.Material as ShaderMaterial;
         CpuParticles2D? goldEmbers = liveStage.GetNodeOrNull<CpuParticles2D>("GoldEmbers");
         CpuParticles2D? starTwinkles = liveStage.GetNodeOrNull<CpuParticles2D>("StarTwinkles");
@@ -56,7 +71,8 @@ public static class EngineerSelectBgAnimator
         Vector2 starsBasePos = starTwinkles?.Position ?? new Vector2(1260f, 560f);
 
         var rng = new Random();
-        float elapsed = 0f;
+        float animTime = 0f;
+        float smoothDt = 1f / 60f;
         float revealTimer = 0.42f;
 
         root.Connect(CanvasItem.SignalName.VisibilityChanged, Callable.From(() =>
@@ -72,7 +88,7 @@ public static class EngineerSelectBgAnimator
         float blinkPhase = -1f;
         bool doubleBlinkQueued = false;
 
-        // Subtle spring-damper cat-ear elastic twitch state (lively & adorable!)
+        // Subtle spring-damper cat-ear elastic twitch state
         float earCooldown = 1.15f + (float)rng.NextDouble() * 1.1f;
         float earTimerL = -1f;
         float earTimerR = -1f;
@@ -81,43 +97,100 @@ public static class EngineerSelectBgAnimator
 
         // Smooth 2.5D mouse parallax & hover response
         Vector2 smoothParallax = Vector2.Zero;
+        Vector2 lastAppliedParallax = new(float.NaN, float.NaN);
         float hoverGlow = 0f;
         bool wasHovering = false;
         float hoverBurstCooldown = 0f;
 
-        void UpdateLayout(float revealZoom, Vector2 parallaxArtPx)
+        // Cached viewport/parent transform geometry (recomputed ONLY when viewport or parent xform changes)
+        bool hasCachedMetrics = false;
+        Rect2 cachedVpRect = default;
+        Transform2D cachedParentXform = Transform2D.Identity;
+        Transform2D cachedToLocal = Transform2D.Identity;
+        Vector2 cachedVisOrigin = Vector2.Zero;
+        Vector2 cachedVisSize = new(1920f, 1080f);
+        float cachedBaseCoverScale = 1f;
+
+        // Last applied liveStage transform & shader uniform values to skip redundant native writes
+        float lastStageScale = -1f;
+        Vector2 lastStagePos = new(float.NaN, float.NaN);
+        float lastRevealFlash = -1f;
+        float lastHoverGlow = -1f;
+        float lastBlinkAmount = -1f;
+        float lastEarL = float.NaN;
+        float lastEarR = float.NaN;
+
+        static bool TransformChanged(in Transform2D a, in Transform2D b)
         {
-            // Compute actual viewport rect in root-local coordinates so NCharacterSelectScreenBg's
-            // 1.10x–1.268x parent scale never over-zooms or crops the top of her head!
-            Rect2 vpRect = root.GetViewportRect();
-            Transform2D toLocal = root.GetGlobalTransformWithCanvas().AffineInverse();
-            Vector2 tl = toLocal * vpRect.Position;
-            Vector2 br = toLocal * (vpRect.Position + vpRect.Size);
-            Vector2 visOrigin = new(Mathf.Min(tl.X, br.X), Mathf.Min(tl.Y, br.Y));
-            Vector2 visSize = new(Mathf.Abs(br.X - tl.X), Mathf.Abs(br.Y - tl.Y));
-            if (visSize.X < 10f || visSize.Y < 10f)
+            return Mathf.Abs(a.X.X - b.X.X) > 1e-4f || Mathf.Abs(a.X.Y - b.X.Y) > 1e-4f
+                || Mathf.Abs(a.Y.X - b.Y.X) > 1e-4f || Mathf.Abs(a.Y.Y - b.Y.Y) > 1e-4f
+                || Mathf.Abs(a.Origin.X - b.Origin.X) > 0.05f || Mathf.Abs(a.Origin.Y - b.Origin.Y) > 0.05f;
+        }
+
+        static bool RectChanged(in Rect2 a, in Rect2 b)
+        {
+            return Mathf.Abs(a.Position.X - b.Position.X) > 0.5f || Mathf.Abs(a.Position.Y - b.Position.Y) > 0.5f
+                || Mathf.Abs(a.Size.X - b.Size.X) > 0.5f || Mathf.Abs(a.Size.Y - b.Size.Y) > 0.5f;
+        }
+
+        void RefreshViewportCacheIfNeeded(in Rect2 vpRect)
+        {
+            Transform2D parentXform = root.GetGlobalTransformWithCanvas();
+            if (hasCachedMetrics && !RectChanged(vpRect, cachedVpRect) && !TransformChanged(parentXform, cachedParentXform))
             {
-                visOrigin = Vector2.Zero;
-                visSize = root.Size.X > 10f ? root.Size : new Vector2(1920f, 1080f);
+                return;
             }
 
-            // Cover visible viewport with clean shake-safe overscan (1.038x)
-            float coverScale = Mathf.Max(visSize.X / ArtWidth, visSize.Y / ArtHeight) * ShakeOverscan * revealZoom;
+            cachedVpRect = vpRect;
+            cachedParentXform = parentXform;
+            cachedToLocal = parentXform.AffineInverse();
+
+            Vector2 tl = cachedToLocal * vpRect.Position;
+            Vector2 br = cachedToLocal * (vpRect.Position + vpRect.Size);
+            cachedVisOrigin = new Vector2(Mathf.Min(tl.X, br.X), Mathf.Min(tl.Y, br.Y));
+            cachedVisSize = new Vector2(Mathf.Abs(br.X - tl.X), Mathf.Abs(br.Y - tl.Y));
+            if (cachedVisSize.X < 10f || cachedVisSize.Y < 10f)
+            {
+                cachedVisOrigin = Vector2.Zero;
+                cachedVisSize = root.Size.X > 10f ? root.Size : new Vector2(1920f, 1080f);
+            }
+
+            cachedBaseCoverScale = Mathf.Max(cachedVisSize.X / ArtWidth, cachedVisSize.Y / ArtHeight) * ShakeOverscan;
+            hasCachedMetrics = true;
+
+            // Only re-ensure fixed size if an external container ever altered it
+            if (Mathf.Abs(liveStage.Size.X - ArtWidth) > 0.5f || Mathf.Abs(liveStage.Size.Y - ArtHeight) > 0.5f)
+            {
+                liveStage.Size = fixedArtSize;
+            }
+        }
+
+        void ApplyStageTransform(in Rect2 vpRect, float revealZoom, Vector2 parallaxArtPx)
+        {
+            RefreshViewportCacheIfNeeded(vpRect);
+
+            float coverScale = cachedBaseCoverScale * revealZoom;
             float drawW = ArtWidth * coverScale;
             float drawH = ArtHeight * coverScale;
 
-            // Right-biased X alignment (0.68) keeps Engineer + giant wrench + tail 100% framed on 16:10 & 16:9!
-            // Vertical alignment anchors bottom cleanly while preserving generous starry headroom above cat ears!
-            float posX = visOrigin.X + (visSize.X - drawW) * HorizontalAlign + parallaxArtPx.X * coverScale;
-            float posY = visOrigin.Y + (visSize.Y - drawH) * 0.56f + parallaxArtPx.Y * coverScale;
+            float posX = cachedVisOrigin.X + (cachedVisSize.X - drawW) * HorizontalAlign + parallaxArtPx.X * coverScale;
+            float posY = cachedVisOrigin.Y + (cachedVisSize.Y - drawH) * 0.56f + parallaxArtPx.Y * coverScale;
+            Vector2 targetPos = new(posX, posY);
 
-            liveStage.Size = new Vector2(ArtWidth, ArtHeight);
-            liveStage.Scale = new Vector2(coverScale, coverScale);
-            liveStage.Position = new Vector2(posX, posY);
+            if (Mathf.Abs(coverScale - lastStageScale) > 1e-4f)
+            {
+                liveStage.Scale = new Vector2(coverScale, coverScale);
+                lastStageScale = coverScale;
+            }
+            if (float.IsNaN(lastStagePos.X) || (targetPos - lastStagePos).LengthSquared() > 0.0004f)
+            {
+                liveStage.Position = targetPos;
+                lastStagePos = targetPos;
+            }
         }
 
         // Apply layout immediately on attach so frame 0 is already 100% framed!
-        UpdateLayout(1.022f, Vector2.Zero);
+        ApplyStageTransform(root.GetViewportRect(), 1.022f, Vector2.Zero);
 
         Callable tick = default;
         tick = Callable.From(() =>
@@ -135,27 +208,34 @@ public static class EngineerSelectBgAnimator
                 return;
             }
 
-            float dt = Mathf.Clamp((float)root.GetProcessDeltaTime(), 0.001f, 0.05f);
-            elapsed += dt;
+            // Smooth clamped frame delta so single-frame stalls never cause jerky time jumps
+            float rawDt = Mathf.Clamp((float)root.GetProcessDeltaTime(), 0.001f, 0.033f);
+            smoothDt = Mathf.Lerp(smoothDt, rawDt, 0.35f);
+            float dt = rawDt;
+            animTime += smoothDt;
+            mat?.SetShaderParameter(ParamAnimTime, animTime);
 
             // 1. Clean subtle entrance ease (1.022 -> 1.000, zero harsh flash)
             float revealZoom = 1.0f;
+            float revealFlash = 0f;
             if (revealTimer > 0f)
             {
                 revealTimer = Math.Max(0f, revealTimer - dt);
                 float u = revealTimer / 0.42f;
                 float ease = u * u * u;
                 revealZoom = 1.0f + 0.022f * ease;
-                mat?.SetShaderParameter("reveal_flash", ease);
+                revealFlash = ease;
             }
-            else
+            if (Mathf.Abs(revealFlash - lastRevealFlash) > 1e-4f)
             {
-                mat?.SetShaderParameter("reveal_flash", 0f);
+                mat?.SetShaderParameter(ParamRevealFlash, revealFlash);
+                lastRevealFlash = revealFlash;
             }
 
             // 2. Subtle 2.5D Mouse Parallax in viewport coordinates
+            Viewport? vp = root.GetViewport();
             Rect2 vpRect = root.GetViewportRect();
-            Vector2 vpMouse = root.GetViewport().GetMousePosition();
+            Vector2 vpMouse = vp != null ? vp.GetMousePosition() : Vector2.Zero;
             Vector2 normMouse = vpRect.Size.X > 1f && vpRect.Size.Y > 1f
                 ? new Vector2(
                     Mathf.Clamp((vpMouse.X / vpRect.Size.X) * 2f - 1f, -1f, 1f),
@@ -165,14 +245,21 @@ public static class EngineerSelectBgAnimator
             Vector2 targetParallax = new(-normMouse.X * 12f, -normMouse.Y * 7f);
             smoothParallax = smoothParallax.Lerp(targetParallax, 1f - Mathf.Exp(-5.5f * dt));
 
-            UpdateLayout(revealZoom, smoothParallax);
+            ApplyStageTransform(vpRect, revealZoom, smoothParallax);
 
-            // Subtle foreground depth parallax on ambient sparkles
-            if (goldEmbers != null) goldEmbers.Position = embersBasePos + smoothParallax * 1.4f;
-            if (starTwinkles != null) starTwinkles.Position = starsBasePos + smoothParallax * 2.0f;
+            // Subtle foreground depth parallax on ambient sparkles (only write when moved!)
+            if (float.IsNaN(lastAppliedParallax.X) || (smoothParallax - lastAppliedParallax).LengthSquared() > 0.0025f)
+            {
+                if (goldEmbers != null) goldEmbers.Position = embersBasePos + smoothParallax * 1.4f;
+                if (starTwinkles != null) starTwinkles.Position = starsBasePos + smoothParallax * 2.0f;
+                lastAppliedParallax = smoothParallax;
+            }
 
-            // 3. Interactive Hover Detection in exact 2180x1200 art UV space
-            Vector2 mouseArt = liveStage.GetLocalMousePosition();
+            // 3. Analytic Hover Detection in exact 2180x1200 art UV space
+            //    (Avoids liveStage.GetLocalMousePosition() synchronous dirty-tree transform flush!)
+            Vector2 rootLocalMouse = cachedToLocal * vpMouse;
+            float invScale = lastStageScale > 1e-4f ? 1f / lastStageScale : 1f;
+            Vector2 mouseArt = (rootLocalMouse - lastStagePos) * invScale;
             float mu = mouseArt.X / ArtWidth;
             float mv = mouseArt.Y / ArtHeight;
             bool hoverWrench = Mathf.Abs(mu - WrenchUv.X) < 0.058f && Mathf.Abs(mv - WrenchUv.Y) < 0.085f;
@@ -199,7 +286,11 @@ public static class EngineerSelectBgAnimator
             wasHovering = isHovering;
 
             hoverGlow = Mathf.Lerp(hoverGlow, isHovering ? 1f : 0f, 1f - Mathf.Exp(-7.0f * dt));
-            mat?.SetShaderParameter("hover_glow", hoverGlow);
+            if (Mathf.Abs(hoverGlow - lastHoverGlow) > 5e-4f)
+            {
+                mat?.SetShaderParameter(ParamHoverGlow, hoverGlow);
+                lastHoverGlow = hoverGlow;
+            }
 
             // 4. Pixel-Exact In-Shader Eye Blink
             float blinkAlpha = 0f;
@@ -237,9 +328,13 @@ public static class EngineerSelectBgAnimator
                     blinkPhase = 0f;
                 }
             }
-            mat?.SetShaderParameter("blink_amount", blinkAlpha);
+            if (Mathf.Abs(blinkAlpha - lastBlinkAmount) > 5e-4f)
+            {
+                mat?.SetShaderParameter(ParamBlinkAmount, blinkAlpha);
+                lastBlinkAmount = blinkAlpha;
+            }
 
-            // 5. Lively Elastic Pivot-Rotated Cat-Ear Wiggle & Double-Flick (shader-driven — 0% detachment!)
+            // 5. Lively Elastic Pivot-Rotated Cat-Ear Wiggle & Double-Flick (sub-stepped spring!)
             earCooldown -= dt;
             if (earCooldown <= 0f && earTimerL < 0f && earTimerR < 0f)
             {
@@ -258,23 +353,37 @@ public static class EngineerSelectBgAnimator
                 const float dur = 0.44f;
                 if (timer >= dur) { timer = -1f; return 0f; }
                 float p = timer / dur;
-                // Crisp double-flick cat-ear bounce (damped sinusoidal twitch!)
                 return sign * Mathf.Sin(p * Mathf.Pi * 3.0f) * Mathf.Exp(-p * 2.6f) * 1.25f;
             }
 
-            // Gentle curious idle ear breathing sway + snappy random flick + reactive hover perk-up!
-            float targetL = Mathf.Sin(elapsed * 1.55f) * 0.22f + Mathf.Sin(elapsed * 0.72f + 1.1f) * 0.12f
+            float targetL = Mathf.Sin(animTime * 1.45f) * 0.22f + Mathf.Sin(animTime * 0.68f + 1.1f) * 0.12f
                           + EvalFlick(ref earTimerL, -1f) - hoverGlow * 0.42f;
-            float targetR = Mathf.Sin(elapsed * 1.55f + 0.65f) * 0.22f + Mathf.Sin(elapsed * 0.68f + 2.3f) * 0.12f
+            float targetR = Mathf.Sin(animTime * 1.45f + 0.65f) * 0.22f + Mathf.Sin(animTime * 0.64f + 2.3f) * 0.12f
                           + EvalFlick(ref earTimerR, 1f) + hoverGlow * 0.42f;
 
-            earVelL += ((targetL - earPosL) * 155f - earVelL * 12.5f) * dt;
-            earPosL += earVelL * dt;
-            earVelR += ((targetR - earPosR) * 155f - earVelR * 12.5f) * dt;
-            earPosR += earVelR * dt;
+            // 2 substeps when dt > 18ms so spring damper stays silky-stable at any FPS
+            int subSteps = dt > 0.018f ? 2 : 1;
+            float subDt = dt / subSteps;
+            for (int s = 0; s < subSteps; s++)
+            {
+                earVelL += ((targetL - earPosL) * 155f - earVelL * 12.5f) * subDt;
+                earPosL += earVelL * subDt;
+                earVelR += ((targetR - earPosR) * 155f - earVelR * 12.5f) * subDt;
+                earPosR += earVelR * subDt;
+            }
 
-            mat?.SetShaderParameter("ear_twitch_l", Mathf.Clamp(earPosL, -1.45f, 1.45f));
-            mat?.SetShaderParameter("ear_twitch_r", Mathf.Clamp(earPosR, -1.45f, 1.45f));
+            float clampedL = Mathf.Clamp(earPosL, -1.45f, 1.45f);
+            float clampedR = Mathf.Clamp(earPosR, -1.45f, 1.45f);
+            if (float.IsNaN(lastEarL) || Mathf.Abs(clampedL - lastEarL) > 5e-4f)
+            {
+                mat?.SetShaderParameter(ParamEarTwitchL, clampedL);
+                lastEarL = clampedL;
+            }
+            if (float.IsNaN(lastEarR) || Mathf.Abs(clampedR - lastEarR) > 5e-4f)
+            {
+                mat?.SetShaderParameter(ParamEarTwitchR, clampedR);
+                lastEarR = clampedR;
+            }
         });
 
         tree.Connect(SceneTree.SignalName.ProcessFrame, tick);

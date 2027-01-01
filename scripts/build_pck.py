@@ -145,7 +145,7 @@ def sync_ctex_python_fallback():
             im = Image.open(png_path).convert("RGBA")
             w, h = im.size
             buf = io.BytesIO()
-            im.save(buf, format="WEBP", lossless=True, quality=90)
+            im.save(buf, format="WEBP", lossless=True, exact=True, quality=90)
             webp_bytes = buf.getvalue()
 
             ctex_hdr = bytearray()
