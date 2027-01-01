@@ -1414,14 +1414,15 @@ public static class EngineerVisualsAnimator
 
             if (st.Context == RigContext.RestSite)
             {
-                // Peaceful side-lying donut-curled kitten sleeping breath grounded beside the campfire!
+                // Peaceful side-lying donut-curled kitten sleeping breath nestled right on top of the campfire log!
+                // Slight -6 deg tilt matches the angled top ridge of the log (auto-mirrors via FacingSign on right log!).
                 float sb = Mathf.Sin(t * 1.12f);
                 float ss = Mathf.Sin(t * 0.78f + 0.35f);
                 st.RigRoot.Position = st.BasePos;
                 st.RigRoot.Scale = new Vector2(
                     st.BaseScale.X * (1f - sb * 0.012f) * st.FacingSign,
                     st.BaseScale.Y * (1f + sb * 0.022f));
-                st.PoseOverlay.RotationDegrees = ss * 0.65f;
+                st.PoseOverlay.RotationDegrees = -6.0f + ss * 0.65f;
 
                 if (st.SeatedShadow != null && GodotObject.IsInstanceValid(st.SeatedShadow))
                 {

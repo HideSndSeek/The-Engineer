@@ -116,7 +116,7 @@ scale = Vector2(0.760006, 0.760006)
 script = ExtResource("1_script")
 
 [node name="Visuals" type="Node2D" parent="."]
-position = Vector2(18, 258)
+position = Vector2(68, 176)
 scale = Vector2(0.86, 0.86)
 
 [node name="Hip" type="Node2D" parent="Visuals"]
