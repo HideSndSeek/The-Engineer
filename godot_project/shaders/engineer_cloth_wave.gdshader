@@ -12,8 +12,9 @@ uniform float wave_freq : hint_range(0.5, 6.0) = 2.4;
 uniform float wave_phase : hint_range(0.0, 6.283) = 0.0;
 uniform float bend_impulse : hint_range(-0.055, 0.055) = 0.0;
 
-uniform float brightness : hint_range(0.8, 1.35) = 1.06;
+uniform float brightness : hint_range(0.8, 1.35) = 0.97;
 uniform float torque_glow : hint_range(0.0, 1.0) = 0.0;
+uniform float form_glow : hint_range(0.0, 1.0) = 0.0;
 uniform float campfire_glow : hint_range(0.0, 1.0) = 0.0;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0, 0.88, 0.96, 1.0);
@@ -46,7 +47,13 @@ void fragment() {
 
 		if (torque_glow > 0.02) {
 			float wave = 0.5 + 0.5 * sin(TIME * 4.6 - warped_uv.y * 8.0);
-			base_col.rgb += vec3(0.94, 0.62, 1.0) * torque_glow * (0.04 + 0.07 * wave);
+			base_col.rgb += vec3(0.94, 0.62, 1.0) * torque_glow * (0.035 + 0.065 * wave);
+		}
+
+		if (form_glow > 0.01) {
+			float fwave = 0.5 + 0.5 * sin(TIME * 3.8 + warped_uv.y * 7.5);
+			float top_rim = smoothstep(0.85, 0.12, warped_uv.y);
+			base_col.rgb += vec3(1.0, 0.84, 0.48) * form_glow * (0.04 + 0.08 * fwave * top_rim);
 		}
 
 		if (campfire_glow > 0.01) {

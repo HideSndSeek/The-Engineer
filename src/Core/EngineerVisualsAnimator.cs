@@ -110,6 +110,17 @@ public static class EngineerVisualsAnimator
         public Sprite2D? OuterGear;
         public Sprite2D? InnerGear;
         public CpuParticles2D? TorqueSparks;
+        public Sprite2D? BackOrbitalArc;
+        public ShaderMaterial? BackOrbitalMat;
+        public Node2D? ClockworkWingsBack;
+        public Sprite2D? WingGearL;
+        public Sprite2D? WingGearR;
+        public Sprite2D? WingPinionL;
+        public Sprite2D? WingPinionR;
+        public Sprite2D? FormStarCore;
+        public Sprite2D? FrontOrbitalArc;
+        public ShaderMaterial? FrontOrbitalMat;
+        public CpuParticles2D? FrontOrbitSparks;
         public Node2D? VfxRoot;
 
         public RigContext Context;
@@ -125,6 +136,8 @@ public static class EngineerVisualsAnimator
         public float CurrentCampfireGlow;
         public float TargetTorqueGlow;
         public float CurrentTorqueGlow;
+        public float TargetFormGlow;
+        public float CurrentFormGlow;
         public float TargetDesaturate;
         public float CurrentDesaturate;
         public float GauntletMagicGlow;
@@ -513,6 +526,17 @@ public static class EngineerVisualsAnimator
             OuterGear = torqueAura?.GetNodeOrNull<Sprite2D>("OuterGear"),
             InnerGear = torqueAura?.GetNodeOrNull<Sprite2D>("InnerGear"),
             TorqueSparks = torqueAura?.GetNodeOrNull<CpuParticles2D>("TorqueSparks"),
+            BackOrbitalArc = torqueAura?.GetNodeOrNull<Sprite2D>("BackOrbitalArc"),
+            BackOrbitalMat = torqueAura?.GetNodeOrNull<Sprite2D>("BackOrbitalArc")?.Material as ShaderMaterial,
+            ClockworkWingsBack = torqueAura?.GetNodeOrNull<Node2D>("ClockworkWingsBack"),
+            WingGearL = torqueAura?.GetNodeOrNull<Sprite2D>("ClockworkWingsBack/WingGearL"),
+            WingGearR = torqueAura?.GetNodeOrNull<Sprite2D>("ClockworkWingsBack/WingGearR"),
+            WingPinionL = torqueAura?.GetNodeOrNull<Sprite2D>("ClockworkWingsBack/WingPinionL"),
+            WingPinionR = torqueAura?.GetNodeOrNull<Sprite2D>("ClockworkWingsBack/WingPinionR"),
+            FormStarCore = torqueAura?.GetNodeOrNull<Sprite2D>("ClockworkWingsBack/FormStarCore"),
+            FrontOrbitalArc = isCombat ? vfxRoot?.GetNodeOrNull<Sprite2D>("FrontOrbitalArc") : null,
+            FrontOrbitalMat = isCombat ? vfxRoot?.GetNodeOrNull<Sprite2D>("FrontOrbitalArc")?.Material as ShaderMaterial : null,
+            FrontOrbitSparks = isCombat ? vfxRoot?.GetNodeOrNull<CpuParticles2D>("FrontOrbitSparks") : null,
             VfxRoot = vfxRoot,
             Context = ctx,
             BasePos = basePos,
@@ -677,7 +701,9 @@ public static class EngineerVisualsAnimator
         // Smooth shader uniforms
         float targetTorque = st.IsDead ? 0f : st.TargetTorqueGlow;
         if (st.Context == RigContext.RestSite && st.RestHover == RestHoverMode.Smith) targetTorque = 0.72f;
+        float targetForm = st.IsDead ? 0f : st.TargetFormGlow;
         st.CurrentTorqueGlow = Mathf.Lerp(st.CurrentTorqueGlow, targetTorque, 1f - Mathf.Exp(-5.5f * dt));
+        st.CurrentFormGlow = Mathf.Lerp(st.CurrentFormGlow, targetForm, 1f - Mathf.Exp(-3.6f * dt));
         st.CurrentCampfireGlow = Mathf.Lerp(st.CurrentCampfireGlow, st.TargetCampfireGlow, 1f - Mathf.Exp(-2.8f * dt));
         st.CurrentDesaturate = Mathf.Lerp(st.CurrentDesaturate, st.TargetDesaturate, 1f - Mathf.Exp(-3.5f * dt));
 
@@ -691,6 +717,7 @@ public static class EngineerVisualsAnimator
         void SyncCommonShaderParams(ShaderMaterial mat)
         {
             mat.SetShaderParameter("torque_glow", st.CurrentTorqueGlow);
+            mat.SetShaderParameter("form_glow", st.CurrentFormGlow);
             mat.SetShaderParameter("campfire_glow", st.CurrentCampfireGlow);
             mat.SetShaderParameter("desaturate", st.CurrentDesaturate);
             if (flashAmount > 0f)
@@ -1683,33 +1710,121 @@ public static class EngineerVisualsAnimator
         }
 
         // ------------------------------------------------------------
-        // 7. TORQUE HOLOGRAPHIC CLOCKWORK AURA (COMBAT)
+        // 7. 3-LAYER DEPTH-OCCLUDED TORQUE & CLOCKWORK FORM AURA (COMBAT, z_index = 0!)
+        //    Back Layer (TorqueAura + BackOrbitalArc + ClockworkWingsBack)
+        //      -> Middle Layer (%Visuals)
+        //      -> Foreground Occlusion Layer (VfxAnchor/FrontOrbitalArc + FrontOrbitSparks)
         // ------------------------------------------------------------
         if (st.Context == RigContext.Combat && st.TorqueAura != null && GodotObject.IsInstanceValid(st.TorqueAura))
         {
             float tg = st.CurrentTorqueGlow;
-            float spinSpeed = st.IsDead ? 0f : (0.30f + tg * 1.95f);
+            float fg = st.CurrentFormGlow;
+            float spinSpeed = st.IsDead ? 0f : (0.30f + tg * 1.95f + fg * 0.65f);
             float breathe = 1.0f + 0.03f * Mathf.Sin(t * 2.55f);
 
             if (st.OuterGear != null && GodotObject.IsInstanceValid(st.OuterGear))
             {
                 st.OuterGear.Rotation += dt * spinSpeed;
-                float s = (0.48f + 0.16f * tg) * breathe;
+                float s = (0.48f + 0.16f * tg + 0.08f * fg) * breathe;
                 st.OuterGear.Scale = new Vector2(s, s);
-                st.OuterGear.Modulate = new Color(0.90f, 0.54f + 0.18f * tg, 1.0f, st.IsDead ? 0f : (0.12f + 0.56f * tg));
+                st.OuterGear.Modulate = new Color(
+                    Mathf.Lerp(0.90f, 1.0f, fg),
+                    Mathf.Lerp(0.54f + 0.18f * tg, 0.82f, fg),
+                    Mathf.Lerp(1.0f, 0.54f, fg),
+                    st.IsDead ? 0f : Mathf.Clamp(0.12f + 0.56f * tg + 0.22f * fg, 0f, 0.82f));
             }
             if (st.InnerGear != null && GodotObject.IsInstanceValid(st.InnerGear))
             {
                 st.InnerGear.Rotation -= dt * spinSpeed * 1.48f;
-                float s = (0.64f + 0.22f * tg) * breathe;
+                float s = (0.64f + 0.22f * tg + 0.10f * fg) * breathe;
                 st.InnerGear.Scale = new Vector2(s, s);
-                st.InnerGear.Modulate = new Color(1.0f, 0.80f + 0.12f * tg, 0.56f, st.IsDead ? 0f : (0.10f + 0.60f * tg));
+                st.InnerGear.Modulate = new Color(1.0f, 0.80f + 0.12f * Mathf.Max(tg, fg), 0.56f, st.IsDead ? 0f : Mathf.Clamp(0.10f + 0.60f * tg + 0.24f * fg, 0f, 0.86f));
             }
             if (st.TorqueSparks != null && GodotObject.IsInstanceValid(st.TorqueSparks))
             {
                 st.TorqueSparks.Emitting = !st.IsDead;
-                st.TorqueSparks.SpeedScale = 0.75f + tg * 1.35f;
-                st.TorqueSparks.Modulate = new Color(1f, 1f, 1f, 0.35f + 0.65f * tg);
+                st.TorqueSparks.SpeedScale = 0.75f + tg * 1.35f + fg * 0.45f;
+                st.TorqueSparks.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(0.35f + 0.65f * Mathf.Max(tg, fg), 0f, 1f));
+            }
+
+            // Synchronized Back + Front Tilted Orbital Ring (wraps cleanly behind & in front of the Engineer!)
+            float actionPulse = (st.ActiveAction == ActionKind.Cast || st.ActiveAction == ActionKind.PowerUp)
+                ? Mathf.Sin(Mathf.Clamp(st.ActionTime / Math.Max(0.01f, st.ActionDuration), 0f, 1f) * Mathf.Pi) * 0.78f
+                : 0f;
+            float orbitIntensity = st.IsDead
+                ? 0f
+                : Mathf.Clamp(Mathf.Max(Mathf.Max(0f, (tg - 0.20f) * 1.15f), fg * 0.92f) + actionPulse, 0f, 1.0f);
+            float orbitSpin = 1.05f + tg * 1.35f + fg * 0.75f;
+            float orbitBobY = Mathf.Sin(t * 2.35f) * 3.5f;
+            float orbitTilt = -0.174533f + Mathf.Sin(t * 1.15f) * 0.035f;
+
+            if (st.BackOrbitalArc != null && GodotObject.IsInstanceValid(st.BackOrbitalArc) && st.BackOrbitalMat != null)
+            {
+                st.BackOrbitalArc.Visible = orbitIntensity > 0.01f;
+                st.BackOrbitalArc.Position = new Vector2(0f, 20f + orbitBobY);
+                st.BackOrbitalArc.Rotation = orbitTilt;
+                st.BackOrbitalMat.SetShaderParameter("intensity", orbitIntensity);
+                st.BackOrbitalMat.SetShaderParameter("spin_speed", orbitSpin);
+                st.BackOrbitalMat.SetShaderParameter("form_mix", fg);
+            }
+            if (st.FrontOrbitalArc != null && GodotObject.IsInstanceValid(st.FrontOrbitalArc) && st.FrontOrbitalMat != null)
+            {
+                st.FrontOrbitalArc.Visible = orbitIntensity > 0.01f;
+                st.FrontOrbitalArc.Position = new Vector2(0f, 7f + orbitBobY);
+                st.FrontOrbitalArc.Rotation = orbitTilt;
+                st.FrontOrbitalMat.SetShaderParameter("intensity", orbitIntensity);
+                st.FrontOrbitalMat.SetShaderParameter("spin_speed", orbitSpin);
+                st.FrontOrbitalMat.SetShaderParameter("form_mix", fg);
+            }
+            if (st.FrontOrbitSparks != null && GodotObject.IsInstanceValid(st.FrontOrbitSparks))
+            {
+                st.FrontOrbitSparks.Emitting = !st.IsDead && orbitIntensity > 0.14f;
+                st.FrontOrbitSparks.SpeedScale = 0.85f + tg * 0.85f + fg * 0.55f;
+                st.FrontOrbitSparks.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(orbitIntensity * 0.92f, 0f, 0.95f));
+            }
+
+            // Kitbashed Clockwork Form (天工形态) Back Wings & Celestial Core (unfurls behind shoulders!)
+            if (st.ClockworkWingsBack != null && GodotObject.IsInstanceValid(st.ClockworkWingsBack))
+            {
+                bool showWings = !st.IsDead && fg > 0.01f;
+                st.ClockworkWingsBack.Visible = showWings;
+                if (showWings)
+                {
+                    float flap = Mathf.Sin(t * 2.15f);
+                    float spread = 0.72f + 0.28f * fg;
+                    st.ClockworkWingsBack.Scale = new Vector2(spread, spread * (0.98f + 0.04f * flap));
+                    st.ClockworkWingsBack.Position = new Vector2(0f, -14f - 5f * flap);
+
+                    if (st.WingGearL != null && GodotObject.IsInstanceValid(st.WingGearL))
+                    {
+                        st.WingGearL.Rotation += dt * 1.15f;
+                        st.WingGearL.Modulate = new Color(1.0f, 0.84f, 0.48f, fg * 0.76f);
+                    }
+                    if (st.WingGearR != null && GodotObject.IsInstanceValid(st.WingGearR))
+                    {
+                        st.WingGearR.Rotation -= dt * 1.15f;
+                        st.WingGearR.Modulate = new Color(1.0f, 0.84f, 0.48f, fg * 0.76f);
+                    }
+                    if (st.WingPinionL != null && GodotObject.IsInstanceValid(st.WingPinionL))
+                    {
+                        st.WingPinionL.Rotation -= dt * 2.05f;
+                        st.WingPinionL.Position = new Vector2(-114f - 8f * flap, -56f - 6f * flap);
+                        st.WingPinionL.Modulate = new Color(1.0f, 0.92f, 0.64f, fg * 0.82f);
+                    }
+                    if (st.WingPinionR != null && GodotObject.IsInstanceValid(st.WingPinionR))
+                    {
+                        st.WingPinionR.Rotation += dt * 2.05f;
+                        st.WingPinionR.Position = new Vector2(114f + 8f * flap, -56f - 6f * flap);
+                        st.WingPinionR.Modulate = new Color(1.0f, 0.92f, 0.64f, fg * 0.82f);
+                    }
+                    if (st.FormStarCore != null && GodotObject.IsInstanceValid(st.FormStarCore))
+                    {
+                        float pulse = 0.88f + 0.14f * Mathf.Sin(t * 3.6f);
+                        st.FormStarCore.Scale = new Vector2(0.95f * pulse, 0.95f * pulse);
+                        st.FormStarCore.Rotation = Mathf.Sin(t * 0.9f) * 0.22f;
+                        st.FormStarCore.Modulate = new Color(1.0f, 0.88f, 0.56f, fg * 0.46f);
+                    }
+                }
             }
         }
     }
@@ -1751,6 +1866,16 @@ public static class EngineerVisualsAnimator
         if (rigRoot != null && RigStates.TryGetValue(rigRoot.GetInstanceId(), out var st))
         {
             st.TargetTorqueGlow = torqueStacks <= 0 ? 0.08f : Mathf.Clamp(0.14f + torqueStacks * 0.095f, 0.14f, 1.0f);
+        }
+    }
+
+    public static void SetFormVisual(NCreatureVisuals? visuals, bool hasClockworkForm)
+    {
+        if (visuals == null || !GodotObject.IsInstanceValid(visuals)) return;
+        Node2D? rigRoot = visuals.GetNodeOrNull<Node2D>("%Visuals");
+        if (rigRoot != null && RigStates.TryGetValue(rigRoot.GetInstanceId(), out var st))
+        {
+            st.TargetFormGlow = hasClockworkForm ? 1.0f : 0.0f;
         }
     }
 

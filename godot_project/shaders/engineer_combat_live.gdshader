@@ -5,8 +5,9 @@ shader_type canvas_item;
 // eliminates scaling/rotation shimmer completely for silky Spine-like anti-aliased lineart!
 // FIXED Godot 4 COLOR handling: use varying v_modulate from vertex() instead of squaring RGB.
 uniform float sharpness : hint_range(0.0, 0.5) = 0.0;
-uniform float brightness : hint_range(0.8, 1.35) = 1.06;
+uniform float brightness : hint_range(0.8, 1.35) = 0.97;
 uniform float torque_glow : hint_range(0.0, 1.0) = 0.0;
+uniform float form_glow : hint_range(0.0, 1.0) = 0.0;
 uniform float campfire_glow : hint_range(0.0, 1.0) = 0.0;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0, 0.88, 0.96, 1.0);
@@ -36,13 +37,20 @@ void fragment() {
 			}
 		}
 
-		// Gentle combat stage illumination boost so anime colors pop cleanly in dark StS2 arenas
+		// Calibrated Spire stage illumination (empirically aligned with vanilla StS2 Value medians)
 		base_col.rgb = clamp(base_col.rgb * brightness, 0.0, 1.0);
 
 		// 2. High Torque subtle amethyst-gold shimmer sheen (ZERO blue)
 		if (torque_glow > 0.02) {
 			float wave = 0.5 + 0.5 * sin(TIME * 4.6 - UV.y * 8.0);
-			base_col.rgb += vec3(0.94, 0.62, 1.0) * torque_glow * (0.04 + 0.07 * wave);
+			base_col.rgb += vec3(0.94, 0.62, 1.0) * torque_glow * (0.035 + 0.065 * wave);
+		}
+
+		// 2b. Clockwork Form (天工形态) ascending champagne-gold celestial sheen (ZERO blue)
+		if (form_glow > 0.01) {
+			float fwave = 0.5 + 0.5 * sin(TIME * 3.8 + UV.y * 7.5);
+			float top_rim = smoothstep(0.85, 0.12, UV.y);
+			base_col.rgb += vec3(1.0, 0.84, 0.48) * form_glow * (0.04 + 0.08 * fwave * top_rim);
 		}
 
 		// 3. Organic multi-harmonic campfire rim flicker (modeled on vanilla rest_site_light_shader)

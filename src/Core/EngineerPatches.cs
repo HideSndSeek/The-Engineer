@@ -1092,6 +1092,8 @@ internal static class EngineerCreatureReadyPatch
             EngineerVisualsAnimator.RegisterCombatCreature(__instance.Entity, __instance.Visuals);
             int torque = __instance.Entity.GetPowerAmount<TorquePower>();
             EngineerVisualsAnimator.SetTorqueVisual(__instance.Visuals, torque);
+            bool hasForm = __instance.Entity.GetPowerAmount<ClockworkFormPower>() > 0;
+            EngineerVisualsAnimator.SetFormVisual(__instance.Visuals, hasForm);
         }
     }
 }
@@ -1228,6 +1230,7 @@ internal static class EngineerTorqueAuraSync
         if (creatureNode.Visuals != null && creatureNode.Visuals.Name == (StringName)"Engineer" && creatureNode.Entity != null)
         {
             EngineerVisualsAnimator.SetTorqueVisual(creatureNode.Visuals, creatureNode.Entity.GetPowerAmount<TorquePower>());
+            EngineerVisualsAnimator.SetFormVisual(creatureNode.Visuals, creatureNode.Entity.GetPowerAmount<ClockworkFormPower>() > 0);
         }
     }
 }

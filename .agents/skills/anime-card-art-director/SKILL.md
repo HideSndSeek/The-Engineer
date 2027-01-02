@@ -83,3 +83,4 @@ When AI image generation quota is paused and only surface texture/palette unific
 
 - [references/character-bible-engineer.md](./references/character-bible-engineer.md) — Exact Character Bible, Golden Anchor files, hex palette, and Ancient `606×852` specs.
 - [references/style-clamps.md](./references/style-clamps.md) — Copy-paste Japanese 2D anime style-lock blocks, forbidden prompt words, and card-type lighting recipes.
+- [sts2-vanilla-art-pipeline](../sts2-vanilla-art-pipeline/SKILL.md) — Quantitative StS2 vanilla HSV Value/Saturation median-IQR harmonization, vanilla kitbashing, 3-layer foreground/background depth occlusion (`z_index = 0`), and flat-color LoRA discipline.

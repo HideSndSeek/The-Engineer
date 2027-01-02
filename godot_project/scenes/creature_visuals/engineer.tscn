@@ -1,4 +1,4 @@
-[gd_scene load_steps=37 format=3]
+[gd_scene load_steps=41 format=3]
 
 [ext_resource type="Script" path="res://src/Core/Nodes/Combat/NCreatureVisuals.cs" id="1_script"]
 [ext_resource type="Shader" path="res://shaders/engineer_combat_live.gdshader" id="2_shader"]
@@ -28,6 +28,7 @@
 [ext_resource type="Shader" path="res://shaders/engineer_wrench_slash.gdshader" id="26_slash_shader"]
 [ext_resource type="Texture2D" path="res://images/characters/engineer/rig/eng_ground_shadow.png" id="27_shadow"]
 [ext_resource type="Texture2D" path="res://images/vfx/engineer/engineer_wrench_slash.png" id="28_slash_tex"]
+[ext_resource type="Shader" path="res://shaders/engineer_orbital_ring.gdshader" id="29_orbit_shader"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_rig"]
 resource_local_to_scene = true
@@ -120,9 +121,29 @@ shader = ExtResource("26_slash_shader")
 shader_parameter/progress = 0.0
 shader_parameter/tint_color = Color(1, 0.96, 1, 1)
 
+[sub_resource type="ShaderMaterial" id="ShaderMat_orbit_back"]
+resource_local_to_scene = true
+shader = ExtResource("29_orbit_shader")
+shader_parameter/is_front = 0.0
+shader_parameter/intensity = 0.0
+shader_parameter/spin_speed = 1.15
+shader_parameter/form_mix = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_orbit_front"]
+resource_local_to_scene = true
+shader = ExtResource("29_orbit_shader")
+shader_parameter/is_front = 1.0
+shader_parameter/intensity = 0.0
+shader_parameter/spin_speed = 1.15
+shader_parameter/form_mix = 0.0
+
 [sub_resource type="Gradient" id="Grad_torque_sparks"]
 offsets = PackedFloat32Array(0, 0.25, 0.72, 1)
 colors = PackedColorArray(0.92, 0.56, 0.98, 0, 1.0, 0.76, 0.96, 0.85, 1.0, 0.88, 0.58, 0.70, 0.86, 0.52, 0.98, 0)
+
+[sub_resource type="Gradient" id="Grad_front_sparks"]
+offsets = PackedFloat32Array(0, 0.22, 0.75, 1)
+colors = PackedColorArray(1.0, 0.84, 0.52, 0, 1.0, 0.90, 0.62, 0.88, 0.98, 0.70, 0.94, 0.68, 0.94, 0.56, 0.98, 0)
 
 [node name="Engineer" type="Node2D"]
 script = ExtResource("1_script")
@@ -168,6 +189,52 @@ angular_velocity_max = 65.0
 scale_amount_min = 0.04
 scale_amount_max = 0.11
 color_ramp = SubResource("Grad_torque_sparks")
+
+[node name="BackOrbitalArc" type="Sprite2D" parent="TorqueAura"]
+material = SubResource("ShaderMat_orbit_back")
+position = Vector2(0, 20)
+rotation = -0.174533
+scale = Vector2(0.86, 0.34)
+texture = ExtResource("19_gear_big")
+
+[node name="ClockworkWingsBack" type="Node2D" parent="TorqueAura"]
+visible = false
+position = Vector2(0, -14)
+
+[node name="WingGearL" type="Sprite2D" parent="TorqueAura/ClockworkWingsBack"]
+modulate = Color(1, 0.84, 0.48, 0)
+material = ExtResource("23_add")
+position = Vector2(-78, -24)
+scale = Vector2(0.42, 0.42)
+texture = ExtResource("19_gear_big")
+
+[node name="WingGearR" type="Sprite2D" parent="TorqueAura/ClockworkWingsBack"]
+modulate = Color(1, 0.84, 0.48, 0)
+material = ExtResource("23_add")
+position = Vector2(78, -24)
+scale = Vector2(0.42, 0.42)
+texture = ExtResource("19_gear_big")
+
+[node name="WingPinionL" type="Sprite2D" parent="TorqueAura/ClockworkWingsBack"]
+modulate = Color(1, 0.9, 0.62, 0)
+material = ExtResource("23_add")
+position = Vector2(-118, -58)
+scale = Vector2(0.46, 0.46)
+texture = ExtResource("20_gear_small")
+
+[node name="WingPinionR" type="Sprite2D" parent="TorqueAura/ClockworkWingsBack"]
+modulate = Color(1, 0.9, 0.62, 0)
+material = ExtResource("23_add")
+position = Vector2(118, -58)
+scale = Vector2(0.46, 0.46)
+texture = ExtResource("20_gear_small")
+
+[node name="FormStarCore" type="Sprite2D" parent="TorqueAura/ClockworkWingsBack"]
+modulate = Color(1, 0.88, 0.56, 0)
+material = ExtResource("23_add")
+position = Vector2(0, -28)
+scale = Vector2(0.95, 0.95)
+texture = ExtResource("21_flare")
 
 [node name="GroundShadow" type="Sprite2D" parent="."]
 modulate = Color(1, 1, 1, 0.88)
@@ -349,6 +416,34 @@ texture = ExtResource("20_gear_small")
 
 [node name="VfxAnchor" type="Node2D" parent="."]
 position = Vector2(0, -155)
+
+[node name="FrontOrbitalArc" type="Sprite2D" parent="VfxAnchor"]
+material = SubResource("ShaderMat_orbit_front")
+position = Vector2(0, 7)
+rotation = -0.174533
+scale = Vector2(0.86, 0.34)
+texture = ExtResource("19_gear_big")
+
+[node name="FrontOrbitSparks" type="CPUParticles2D" parent="VfxAnchor"]
+material = ExtResource("23_add")
+position = Vector2(0, 12)
+emitting = false
+amount = 10
+texture = ExtResource("22_spark")
+lifetime = 1.6
+local_coords = true
+emission_shape = 3
+emission_rect_extents = Vector2(88, 55)
+direction = Vector2(0.45, -0.88)
+spread = 35.0
+gravity = Vector2(0, -20)
+initial_velocity_min = 24.0
+initial_velocity_max = 62.0
+angular_velocity_min = -80.0
+angular_velocity_max = 80.0
+scale_amount_min = 0.04
+scale_amount_max = 0.10
+color_ramp = SubResource("Grad_front_sparks")
 
 [node name="WrenchSlash" type="Sprite2D" parent="VfxAnchor"]
 visible = false
