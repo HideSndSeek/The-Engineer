@@ -15,6 +15,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Automated trailer choreographer is opt-in only (-p:IncludeShowcaseDirector=true); never shipped in production DLL -->
+    <Compile Remove="tools/**/*.cs" Condition="'$(IncludeShowcaseDirector)' != 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="sts2">
       <HintPath>$(Sts2DataDir)/sts2.dll</HintPath>
       <Private>false</Private>

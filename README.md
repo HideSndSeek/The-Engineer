@@ -46,6 +46,10 @@ python3 scripts/audit_mod.py
 
 Copy `bin/Release/net9.0/TheEngineer.dll`, `build/TheEngineer.pck`, and `TheEngineer.json` into your Slay the Spire 2 `mods/TheEngineer/` folder.
 
+## Automated Trailer Choreographer / 自动化片场录屏工具
+
+The opt-in in-game trailer choreographer (`EngineerShowcaseDirector.cs`) used to record our 1080p60 showcase trailer is open-sourced under [`tools/showcase/`](tools/showcase/README.md). It is excluded from default builds (`-p:IncludeShowcaseDirector=true` opt-in only) so it never ships in the production mod DLL.
+
 ## License
 
 [MIT](LICENSE)
